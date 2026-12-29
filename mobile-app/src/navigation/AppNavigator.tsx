@@ -102,6 +102,14 @@ import CreatorAnalyticsScreen from '../screens/profile/CreatorAnalyticsScreen';
 import AudienceInsightsScreen from '../screens/profile/AudienceInsightsScreen';
 import ContentPerformanceScreen from '../screens/profile/ContentPerformanceScreen';
 import EarningsDashboardScreen from '../screens/profile/EarningsDashboardScreen';
+import CreatorWalletScreen from '../screens/profile/CreatorWalletScreen';
+import TransactionHistoryScreen from '../screens/profile/TransactionHistoryScreen';
+import PayoutSettingsScreen from '../screens/profile/PayoutSettingsScreen';
+import BankAccountDetailsScreen from '../screens/profile/BankAccountDetailsScreen';
+import SubscriptionPlansScreen from '../screens/profile/SubscriptionPlansScreen';
+import SubscribersScreen from '../screens/profile/SubscribersScreen';
+import ExclusiveContentScreen from '../screens/profile/ExclusiveContentScreen';
+import BrandCollabsScreen from '../screens/profile/BrandCollabsScreen';
 import NotificationsScreen from '../screens/social/NotificationsScreen';
 import LikesNotificationsScreen from '../screens/social/LikesNotificationsScreen';
 import CommentsNotificationsScreen from '../screens/social/CommentsNotificationsScreen';
@@ -393,6 +401,14 @@ export default function AppNavigator() {
   const [showAudienceInsights, setShowAudienceInsights] = useState(false);
   const [showContentPerformance, setShowContentPerformance] = useState(false);
   const [showEarningsDashboard, setShowEarningsDashboard] = useState(false);
+  const [showCreatorWallet, setShowCreatorWallet] = useState(false);
+  const [showTransactions, setShowTransactions] = useState(false);
+  const [showPayoutSettings, setShowPayoutSettings] = useState(false);
+  const [showBankDetails, setShowBankDetails] = useState(false);
+  const [showSubscriptionPlans, setShowSubscriptionPlans] = useState(false);
+  const [showSubscribers, setShowSubscribers] = useState(false);
+  const [showExclusiveContent, setShowExclusiveContent] = useState(false);
+  const [showBrandCollabs, setShowBrandCollabs] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showLikesNotifs, setShowLikesNotifs] = useState(false);
   const [showCommentsNotifs, setShowCommentsNotifs] = useState(false);
@@ -3045,12 +3061,143 @@ export default function AppNavigator() {
     );
   }
 
+  if (showBrandCollabs) {
+    return (
+      <BrandCollabsScreen
+        onBack={() => {
+          setShowBrandCollabs(false);
+          setShowEarningsDashboard(true);
+        }}
+      />
+    );
+  }
+
+  if (showExclusiveContent) {
+    return (
+      <ExclusiveContentScreen
+        onBack={() => {
+          setShowExclusiveContent(false);
+          setShowSubscriptionPlans(true);
+        }}
+        onAddContent={() => {
+          setShowExclusiveContent(false);
+        }}
+        onOpenPost={() => {
+          setShowExclusiveContent(false);
+          setShowPostDetail(true);
+        }}
+      />
+    );
+  }
+
+  if (showSubscribers) {
+    return (
+      <SubscribersScreen
+        onBack={() => {
+          setShowSubscribers(false);
+          setShowSubscriptionPlans(true);
+        }}
+        onSelectSubscriber={() => {
+          setShowSubscribers(false);
+          setShowOtherProfile(true);
+        }}
+      />
+    );
+  }
+
+  if (showSubscriptionPlans) {
+    return (
+      <SubscriptionPlansScreen
+        onBack={() => {
+          setShowSubscriptionPlans(false);
+          setShowEarningsDashboard(true);
+        }}
+      />
+    );
+  }
+
+  if (showBankDetails) {
+    return (
+      <BankAccountDetailsScreen
+        onBack={() => {
+          setShowBankDetails(false);
+          setShowPayoutSettings(true);
+        }}
+        onUpdate={() => {
+          setShowBankDetails(false);
+          setShowPayoutSettings(true);
+        }}
+      />
+    );
+  }
+
+  if (showPayoutSettings) {
+    return (
+      <PayoutSettingsScreen
+        onBack={() => {
+          setShowPayoutSettings(false);
+          setShowEarningsDashboard(true);
+        }}
+        onSave={() => {
+          setShowPayoutSettings(false);
+          setShowEarningsDashboard(true);
+        }}
+        onOpenBankDetails={() => {
+          setShowPayoutSettings(false);
+          setShowBankDetails(true);
+        }}
+      />
+    );
+  }
+
+  if (showTransactions) {
+    return (
+      <TransactionHistoryScreen
+        onBack={() => {
+          setShowTransactions(false);
+          setShowEarningsDashboard(true);
+        }}
+      />
+    );
+  }
+
+  if (showCreatorWallet) {
+    return (
+      <CreatorWalletScreen
+        onBack={() => {
+          setShowCreatorWallet(false);
+          setShowEarningsDashboard(true);
+        }}
+        onEditBank={() => {
+          setShowCreatorWallet(false);
+          setShowPayoutSettings(true);
+        }}
+        onSeeAllTransfers={() => {
+          setShowCreatorWallet(false);
+          setShowTransactions(true);
+        }}
+      />
+    );
+  }
+
   if (showEarningsDashboard) {
     return (
       <EarningsDashboardScreen
         onBack={() => {
           setShowEarningsDashboard(false);
           setShowCreatorDashboard(true);
+        }}
+        onOpenWallet={() => {
+          setShowEarningsDashboard(false);
+          setShowCreatorWallet(true);
+        }}
+        onOpenTransactions={() => {
+          setShowEarningsDashboard(false);
+          setShowTransactions(true);
+        }}
+        onOpenPayoutSettings={() => {
+          setShowEarningsDashboard(false);
+          setShowPayoutSettings(true);
         }}
       />
     );
