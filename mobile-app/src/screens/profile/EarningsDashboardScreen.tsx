@@ -23,6 +23,8 @@ interface EarningsDashboardScreenProps {
   onOpenWallet?: () => void;
   onOpenTransactions?: () => void;
   onOpenPayoutSettings?: () => void;
+  onOpenSubscriptions?: () => void;
+  onOpenBrandCollabs?: () => void;
   onToggleTheme?: () => void;
 }
 
@@ -31,6 +33,8 @@ export default function EarningsDashboardScreen({
   onOpenWallet,
   onOpenTransactions,
   onOpenPayoutSettings,
+  onOpenSubscriptions,
+  onOpenBrandCollabs,
   onToggleTheme,
 }: EarningsDashboardScreenProps) {
   return (
@@ -89,23 +93,31 @@ export default function EarningsDashboardScreen({
         {/* Revenue Breakdown */}
         <Text style={styles.sectionTitle}>Revenue Breakdown</Text>
         <View style={styles.card}>
-          <View style={styles.row}>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={onOpenSubscriptions}
+            activeOpacity={0.75}
+          >
             <Tag color="#0F766E" size={19} strokeWidth={1.9} />
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Subscriptions</Text>
               <Text style={styles.rowSubtitle}>142 active subscribers</Text>
             </View>
             <Text style={styles.amount}>$1,890.00</Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={[styles.row, styles.rowDivider]}>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={onOpenBrandCollabs}
+            activeOpacity={0.75}
+          >
             <Handshake color={colors.primary} size={19} strokeWidth={1.9} />
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Brand Partnerships</Text>
               <Text style={styles.rowSubtitle}>2 completed campaigns</Text>
             </View>
             <Text style={styles.amount}>$1,200.00</Text>
-          </View>
+          </TouchableOpacity>
 
           <View style={[styles.row, styles.rowDivider]}>
             <HeartHandshake color="#0369A1" size={19} strokeWidth={1.9} />

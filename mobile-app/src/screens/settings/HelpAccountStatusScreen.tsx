@@ -18,12 +18,20 @@ import { colors } from '../../theme';
 
 interface HelpAccountStatusScreenProps {
   onBack?: () => void;
+  onReportProblem?: () => void;
+  onOpenHelpCenter?: () => void;
+  onOpenTerms?: () => void;
+  onOpenPrivacyPolicy?: () => void;
   onDeactivate?: () => void;
   onDelete?: () => void;
 }
 
 export default function HelpAccountStatusScreen({
   onBack,
+  onReportProblem,
+  onOpenHelpCenter,
+  onOpenTerms,
+  onOpenPrivacyPolicy,
   onDeactivate,
   onDelete,
 }: HelpAccountStatusScreenProps) {
@@ -74,6 +82,7 @@ export default function HelpAccountStatusScreen({
         <View style={styles.groupCard}>
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
+            onPress={onReportProblem}
             activeOpacity={0.75}
           >
             <Text style={styles.rowTitle}>Report a Problem</Text>
@@ -86,6 +95,7 @@ export default function HelpAccountStatusScreen({
 
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
+            onPress={onOpenHelpCenter}
             activeOpacity={0.75}
           >
             <Text style={styles.rowTitle}>Help Center & FAQs</Text>
@@ -98,6 +108,7 @@ export default function HelpAccountStatusScreen({
 
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
+            onPress={onOpenTerms}
             activeOpacity={0.75}
           >
             <Text style={styles.rowTitle}>Terms of Service</Text>
@@ -108,7 +119,11 @@ export default function HelpAccountStatusScreen({
             />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.row} activeOpacity={0.75}>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={onOpenPrivacyPolicy}
+            activeOpacity={0.75}
+          >
             <Text style={styles.rowTitle}>Privacy Policy</Text>
             <ChevronRight
               color={colors.textSecondary}

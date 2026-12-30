@@ -10,11 +10,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Eye, EyeOff, Moon } from 'lucide-react-native';
+import { ArrowLeft, Mail, Moon } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
 
 interface ForgotPasswordScreenProps {
   onBack?: () => void;
+  onSendCode?: (email: string) => void;
   onUpdatePassword?: () => void;
   onBackToSignIn?: () => void;
   onToggleTheme?: () => void;
@@ -22,18 +23,32 @@ interface ForgotPasswordScreenProps {
 
 export default function ForgotPasswordScreen({
   onBack,
+  onSendCode,
   onUpdatePassword,
   onBackToSignIn,
   onToggleTheme,
 }: ForgotPasswordScreenProps) {
   const [email, setEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [focusedField, setFocusedField] = useState<
-    'email' | 'newPassword' | 'confirmPassword' | null
-  >(null);
+  const [error, setError] = useState('');
+  const [focused, setFocused] = useState(false);
+
+  const handleSubmit = () => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError('Please enter your account email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    setError('');
+    if (onSendCode) {
+      onSendCode(trimmed);
+    } else {
+      onUpdatePassword?.();
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -69,10 +84,13 @@ export default function ForgotPasswordScreen({
         >
           {/* Heading */}
           <View style={styles.headingGroup}>
-            <Text style={styles.title}>Reset your password</Text>
+            <View style={styles.iconCircle}>
+              <Mail color={colors.primary} size={24} strokeWidth={1.75} />
+            </View>
+            <Text style={styles.title}>Forgot password?</Text>
             <Text style={styles.subtitle}>
-              Enter your email to receive a reset link, or set a new password
-              below.
+              Enter the email linked to your account and we&apos;ll send you a
+              6-digit verification code to reset your password.
             </Text>
           </View>
 
@@ -83,7 +101,8 @@ export default function ForgotPasswordScreen({
               <View
                 style={[
                   styles.inputBox,
-                  focusedField === 'email' && styles.inputBoxFocused,
+                  focused && styles.inputBoxFocused,
+                  error ? styles.inputBoxError : null,
                 ]}
               >
                 <TextInput
@@ -91,85 +110,28 @@ export default function ForgotPasswordScreen({
                   placeholder="alex@kanso.social"
                   placeholderTextColor="#6B7280"
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(text) => {
+                    setEmail(text);
+                    if (error) setError('');
+                  }}
                   keyboardType="email-address"
                   autoCapitalize="none"
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
+                  autoCorrect={false}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  onSubmitEditing={handleSubmit}
+                  returnKeyType="done"
                 />
               </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>New password</Text>
-              <View
-                style={[
-                  styles.passwordWrapper,
-                  focusedField === 'newPassword' && styles.inputBoxFocused,
-                ]}
-              >
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Minimum 8 characters"
-                  placeholderTextColor="#6B7280"
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  secureTextEntry={!showNewPassword}
-                  onFocus={() => setFocusedField('newPassword')}
-                  onBlur={() => setFocusedField(null)}
-                />
-                <TouchableOpacity
-                  onPress={() => setShowNewPassword((prev) => !prev)}
-                  style={styles.eyeButton}
-                  accessibilityLabel="Toggle new password visibility"
-                >
-                  {showNewPassword ? (
-                    <EyeOff color={colors.textSecondary} size={18} />
-                  ) : (
-                    <Eye color={colors.textSecondary} size={18} />
-                  )}
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Confirm new password</Text>
-              <View
-                style={[
-                  styles.passwordWrapper,
-                  focusedField === 'confirmPassword' && styles.inputBoxFocused,
-                ]}
-              >
-                <TextInput
-                  style={styles.passwordInput}
-                  placeholder="Re-enter new password"
-                  placeholderTextColor="#6B7280"
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry={!showConfirmPassword}
-                  onFocus={() => setFocusedField('confirmPassword')}
-                  onBlur={() => setFocusedField(null)}
-                />
-                <TouchableOpacity
-                  onPress={() => setShowConfirmPassword((prev) => !prev)}
-                  style={styles.eyeButton}
-                  accessibilityLabel="Toggle confirm password visibility"
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff color={colors.textSecondary} size={18} />
-                  ) : (
-                    <Eye color={colors.textSecondary} size={18} />
-                  )}
-                </TouchableOpacity>
-              </View>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
             </View>
 
             <TouchableOpacity
               style={styles.updateButton}
-              onPress={onUpdatePassword}
+              onPress={handleSubmit}
               activeOpacity={0.85}
             >
-              <Text style={styles.updateText}>Update password</Text>
+              <Text style={styles.updateText}>Send verification code</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -231,6 +193,15 @@ const styles = StyleSheet.create({
   headingGroup: {
     gap: spacing.xs,
   },
+  iconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.full,
+    backgroundColor: '#FFF3ED',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+  },
   title: {
     ...typography.h1,
     color: colors.textPrimary,
@@ -259,6 +230,14 @@ const styles = StyleSheet.create({
   inputBoxFocused: {
     borderColor: colors.primary,
     borderWidth: 1.5,
+  },
+  inputBoxError: {
+    borderColor: '#B42318',
+    borderWidth: 1.5,
+  },
+  errorText: {
+    ...typography.caption,
+    color: '#B42318',
   },
   inputInner: {
     paddingHorizontal: spacing.md,

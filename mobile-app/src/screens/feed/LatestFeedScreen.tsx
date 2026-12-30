@@ -21,7 +21,15 @@ const POLL_OPTIONS = [
   { id: 'p3', label: 'Ilford HP5 Plus', percent: 14 },
 ];
 
-export default function LatestFeedScreen() {
+interface LatestFeedScreenProps {
+  onOpenComments?: () => void;
+  onOpenProfile?: () => void;
+}
+
+export default function LatestFeedScreen({
+  onOpenComments,
+  onOpenProfile,
+}: LatestFeedScreenProps) {
   const [selectedPoll, setSelectedPoll] = useState<string | null>('p1');
   const [likedIds, setLikedIds] = useState<string[]>(['t3']);
 
@@ -38,13 +46,17 @@ export default function LatestFeedScreen() {
     >
       {/* Thread Post 1 */}
       <View style={styles.threadCard}>
-        <View style={styles.avatar}>
+        <TouchableOpacity
+          style={styles.avatar}
+          onPress={onOpenProfile}
+          activeOpacity={0.75}
+        >
           <Image
             source={require('../../../assets/user_03.jpg')}
             style={styles.avatarImage}
             resizeMode="cover"
           />
-        </View>
+        </TouchableOpacity>
         <View style={styles.body}>
           <View style={styles.headerRow}>
             <View style={styles.metaRow}>
@@ -84,7 +96,10 @@ export default function LatestFeedScreen() {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionBtn}>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={onOpenComments}
+            >
               <MessageCircle color={colors.textSecondary} size={18} />
               <Text style={styles.actionCount}>14</Text>
             </TouchableOpacity>
@@ -99,13 +114,17 @@ export default function LatestFeedScreen() {
 
       {/* Thread Post 2 with Interactive Poll */}
       <View style={[styles.threadCard, styles.divider]}>
-        <View style={styles.avatar}>
+        <TouchableOpacity
+          style={styles.avatar}
+          onPress={onOpenProfile}
+          activeOpacity={0.75}
+        >
           <Image
             source={require('../../../assets/user_02.jpg')}
             style={styles.avatarImage}
             resizeMode="cover"
           />
-        </View>
+        </TouchableOpacity>
         <View style={styles.body}>
           <View style={styles.headerRow}>
             <View style={styles.metaRow}>
@@ -184,7 +203,10 @@ export default function LatestFeedScreen() {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionBtn}>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={onOpenComments}
+            >
               <MessageCircle color={colors.textSecondary} size={18} />
               <Text style={styles.actionCount}>21</Text>
             </TouchableOpacity>
@@ -199,13 +221,17 @@ export default function LatestFeedScreen() {
 
       {/* Thread Post 3 */}
       <View style={[styles.threadCard, styles.divider]}>
-        <View style={styles.avatar}>
+        <TouchableOpacity
+          style={styles.avatar}
+          onPress={onOpenProfile}
+          activeOpacity={0.75}
+        >
           <Image
             source={require('../../../assets/user_01.jpg')}
             style={styles.avatarImage}
             resizeMode="cover"
           />
-        </View>
+        </TouchableOpacity>
         <View style={styles.body}>
           <View style={styles.headerRow}>
             <View style={styles.metaRow}>
@@ -244,7 +270,10 @@ export default function LatestFeedScreen() {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionBtn}>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={onOpenComments}
+            >
               <MessageCircle color={colors.textSecondary} size={18} />
               <Text style={styles.actionCount}>9</Text>
             </TouchableOpacity>

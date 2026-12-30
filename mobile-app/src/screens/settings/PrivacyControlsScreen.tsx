@@ -18,11 +18,15 @@ import { colors } from '../../theme';
 
 interface PrivacyControlsScreenProps {
   onBack?: () => void;
+  onOpenComments?: () => void;
+  onOpenTags?: () => void;
   onOpenStoryPrivacy?: () => void;
 }
 
 export default function PrivacyControlsScreen({
   onBack,
+  onOpenComments,
+  onOpenTags,
   onOpenStoryPrivacy,
 }: PrivacyControlsScreenProps) {
   const [isPrivate, setIsPrivate] = useState(false);
@@ -91,6 +95,7 @@ export default function PrivacyControlsScreen({
         <View style={styles.groupCard}>
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
+            onPress={onOpenComments}
             activeOpacity={0.75}
           >
             <View style={styles.rowInfo}>
@@ -106,6 +111,7 @@ export default function PrivacyControlsScreen({
 
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
+            onPress={onOpenTags}
             activeOpacity={0.75}
           >
             <View style={styles.rowInfo}>

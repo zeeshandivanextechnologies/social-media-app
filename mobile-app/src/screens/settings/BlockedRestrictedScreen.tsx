@@ -62,10 +62,12 @@ const INITIAL_MUTED: AccountItem[] = [
 
 interface BlockedRestrictedScreenProps {
   onBack?: () => void;
+  onAddAccount?: () => void;
 }
 
 export default function BlockedRestrictedScreen({
   onBack,
+  onAddAccount,
 }: BlockedRestrictedScreenProps) {
   const [activeTab, setActiveTab] = useState<'blocked' | 'restricted' | 'muted'>('blocked');
   const [blocked, setBlocked] = useState(INITIAL_BLOCKED);
@@ -107,6 +109,7 @@ export default function BlockedRestrictedScreen({
         <View style={styles.headerRight}>
           <TouchableOpacity
             style={styles.iconButton}
+            onPress={onAddAccount}
             activeOpacity={0.7}
             accessibilityLabel="Add account"
           >

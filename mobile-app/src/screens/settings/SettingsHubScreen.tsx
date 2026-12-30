@@ -13,27 +13,45 @@ import {
   ArrowLeft,
   AtSign,
   Ban,
+  BarChart3,
   Bell,
   Bookmark,
+  Bug,
   Cake,
+  Calendar,
+  Camera,
   ChevronRight,
   Cloud,
   Contrast,
+  Download,
   EyeOff,
+  FileText,
   FolderHeart,
+  Globe,
+  HardDrive,
   Heart,
   HelpCircle,
+  KeyRound,
+  Lightbulb,
   Lock,
+  MapPin,
   MessageCircle,
+  Mic,
   Palette,
   PlaySquare,
   Radio,
   Search,
+  Share2,
+  ShieldAlert,
   ShieldCheck,
+  Smartphone,
+  Star,
   UserPlus,
   Users,
+  Wifi,
 } from 'lucide-react-native';
 import { colors } from '../../theme';
+import LogoutConfirmationModal from '../../components/LogoutConfirmationModal';
 
 interface SettingsHubScreenProps {
   onBack?: () => void;
@@ -56,6 +74,7 @@ interface SettingsHubScreenProps {
   onOpenSavedVideos?: () => void;
   onOpenMyCollections?: () => void;
   onOpenCommunities?: () => void;
+  onOpenRoute?: (route: string) => void;
   onLogout?: () => void;
 }
 
@@ -80,10 +99,12 @@ export default function SettingsHubScreen({
   onOpenSavedVideos,
   onOpenMyCollections,
   onOpenCommunities,
+  onOpenRoute,
   onLogout,
 }: SettingsHubScreenProps) {
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -290,7 +311,7 @@ export default function SettingsHubScreen({
         <Text style={[styles.sectionLabel, { marginTop: 18 }]}>
           YOUR ACTIVITY
         </Text>
-        <View style={[styles.groupCard, { marginBottom: 18 }]}>
+        <View style={[styles.groupCard,]}>
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
             onPress={onOpenLikes}
@@ -448,10 +469,244 @@ export default function SettingsHubScreen({
           </TouchableOpacity>
         </View>
 
+        {/* Preferences & Media */}
+        <Text style={[styles.sectionLabel, styles.sectionGap]}>
+          PREFERENCES & MEDIA
+        </Text>
+        <View style={styles.groupCard}>
+          {[
+            { label: 'App Language', route: 'appLanguage', Icon: Globe },
+            { label: 'Theme', route: 'themeSelection', Icon: Palette },
+            { label: 'Data Saver', route: 'dataSaver', Icon: Wifi },
+            {
+              label: 'Media Auto-Download',
+              route: 'mediaAutoDownload',
+              Icon: Download,
+            },
+            { label: 'Upload Quality', route: 'uploadQuality', Icon: Cloud },
+            {
+              label: 'Accessibility',
+              route: 'accessibility',
+              Icon: ShieldCheck,
+            },
+            {
+              label: 'Storage Management',
+              route: 'storageManagement',
+              Icon: HardDrive,
+            },
+            { label: 'Archive', route: 'archive', Icon: Bookmark },
+          ].map(({ label, route, Icon }, idx, arr) => (
+            <TouchableOpacity
+              key={route}
+              style={[styles.row, idx < arr.length - 1 && styles.rowBorder]}
+              onPress={() => onOpenRoute?.(route)}
+              activeOpacity={0.75}
+            >
+              <Icon color={colors.textSecondary} size={19} strokeWidth={1.9} />
+              <Text style={styles.rowTitle}>{label}</Text>
+              <ChevronRight
+                color={colors.textSecondary}
+                size={17}
+                strokeWidth={2}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Privacy & Safety */}
+        <Text style={[styles.sectionLabel, styles.sectionGap]}>
+          PRIVACY & SAFETY
+        </Text>
+        <View style={styles.groupCard}>
+          {[
+            {
+              label: 'Privacy Checkup',
+              route: 'privacyCheckup',
+              Icon: ShieldCheck,
+            },
+            { label: 'Who Can Tag Me', route: 'whoCanTagMe', Icon: AtSign },
+            {
+              label: 'Who Can Mention Me',
+              route: 'whoCanMentionMe',
+              Icon: AtSign,
+            },
+            {
+              label: 'Who Can Message Me',
+              route: 'whoCanMessageMe',
+              Icon: MessageCircle,
+            },
+            {
+              label: 'Comment Controls',
+              route: 'commentControls',
+              Icon: MessageCircle,
+            },
+            {
+              label: 'Sensitive Content',
+              route: 'sensitiveContent',
+              Icon: EyeOff,
+            },
+            {
+              label: 'Report History',
+              route: 'reportHistory',
+              Icon: ShieldAlert,
+            },
+          ].map(({ label, route, Icon }, idx, arr) => (
+            <TouchableOpacity
+              key={route}
+              style={[styles.row, idx < arr.length - 1 && styles.rowBorder]}
+              onPress={() => onOpenRoute?.(route)}
+              activeOpacity={0.75}
+            >
+              <Icon color={colors.textSecondary} size={19} strokeWidth={1.9} />
+              <Text style={styles.rowTitle}>{label}</Text>
+              <ChevronRight
+                color={colors.textSecondary}
+                size={17}
+                strokeWidth={2}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Security, Permissions & Sync */}
+        <Text style={[styles.sectionLabel, styles.sectionGap]}>
+          SECURITY, PERMISSIONS & SYNC
+        </Text>
+        <View style={styles.groupCard}>
+          {[
+            { label: 'Login Activity', route: 'loginActivity', Icon: KeyRound },
+            {
+              label: 'Device Management',
+              route: 'deviceManagement',
+              Icon: Smartphone,
+            },
+            { label: 'Login Alerts', route: 'loginAlerts', Icon: Bell },
+            {
+              label: 'Location Access',
+              route: 'locationPermissions',
+              Icon: MapPin,
+            },
+            { label: 'Camera Access', route: 'cameraPermissions', Icon: Camera },
+            {
+              label: 'Microphone Access',
+              route: 'microphonePermissions',
+              Icon: Mic,
+            },
+            { label: 'Contacts Sync', route: 'contactsSync', Icon: Users },
+            { label: 'Calendar Sync', route: 'calendarSync', Icon: Calendar },
+          ].map(({ label, route, Icon }, idx, arr) => (
+            <TouchableOpacity
+              key={route}
+              style={[styles.row, idx < arr.length - 1 && styles.rowBorder]}
+              onPress={() => onOpenRoute?.(route)}
+              activeOpacity={0.75}
+            >
+              <Icon color={colors.textSecondary} size={19} strokeWidth={1.9} />
+              <Text style={styles.rowTitle}>{label}</Text>
+              <ChevronRight
+                color={colors.textSecondary}
+                size={17}
+                strokeWidth={2}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Creator & Ads */}
+        <Text style={[styles.sectionLabel, styles.sectionGap]}>
+          CREATOR & ADS
+        </Text>
+        <View style={styles.groupCard}>
+          {[
+            {
+              label: 'Earnings & Monetization',
+              route: 'earningsDashboard',
+              Icon: BarChart3,
+            },
+            {
+              label: 'Eligibility Status',
+              route: 'eligibilityStatus',
+              Icon: ShieldCheck,
+            },
+            {
+              label: 'Partnership Requests',
+              route: 'partnershipRequests',
+              Icon: Users,
+            },
+            { label: 'Ad Manager', route: 'adManager', Icon: BarChart3 },
+            {
+              label: 'Stream Analytics',
+              route: 'liveAnalytics',
+              Icon: BarChart3,
+            },
+          ].map(({ label, route, Icon }, idx, arr) => (
+            <TouchableOpacity
+              key={route}
+              style={[styles.row, idx < arr.length - 1 && styles.rowBorder]}
+              onPress={() => onOpenRoute?.(route)}
+              activeOpacity={0.75}
+            >
+              <Icon color={colors.textSecondary} size={19} strokeWidth={1.9} />
+              <Text style={styles.rowTitle}>{label}</Text>
+              <ChevronRight
+                color={colors.textSecondary}
+                size={17}
+                strokeWidth={2}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Support, Legal & About */}
+        <Text style={[styles.sectionLabel, styles.sectionGap]}>
+          SUPPORT, LEGAL & ABOUT
+        </Text>
+        <View style={styles.groupCard}>
+          {[
+            { label: 'Help Center', route: 'helpCenter', Icon: HelpCircle },
+            { label: 'Feedback', route: 'feedback', Icon: MessageCircle },
+            { label: 'Bug Report', route: 'bugReport', Icon: Bug },
+            {
+              label: 'Feature Request',
+              route: 'featureRequest',
+              Icon: Lightbulb,
+            },
+            {
+              label: 'Community Guidelines',
+              route: 'communityGuidelines',
+              Icon: FileText,
+            },
+            {
+              label: 'Terms & Conditions',
+              route: 'termsConditions',
+              Icon: FileText,
+            },
+            { label: 'Privacy Policy', route: 'privacyPolicy', Icon: Lock },
+            { label: 'About Kanso', route: 'aboutApp', Icon: HelpCircle },
+            { label: 'Rate Kanso', route: 'rateApp', Icon: Star },
+            { label: 'Share Kanso', route: 'shareApp', Icon: Share2 },
+          ].map(({ label, route, Icon }, idx, arr) => (
+            <TouchableOpacity
+              key={route}
+              style={[styles.row, idx < arr.length - 1 && styles.rowBorder]}
+              onPress={() => onOpenRoute?.(route)}
+              activeOpacity={0.75}
+            >
+              <Icon color={colors.textSecondary} size={19} strokeWidth={1.9} />
+              <Text style={styles.rowTitle}>{label}</Text>
+              <ChevronRight
+                color={colors.textSecondary}
+                size={17}
+                strokeWidth={2}
+              />
+            </TouchableOpacity>
+          ))}
+        </View>
+
         {/* Log Out */}
         <TouchableOpacity
           style={styles.logoutBtn}
-          onPress={onLogout}
+          onPress={() => setShowLogoutModal(true)}
           activeOpacity={0.85}
         >
           <Text style={styles.logoutText}>Log Out (@alex.morgan)</Text>
@@ -459,6 +714,15 @@ export default function SettingsHubScreen({
 
         <Text style={styles.versionText}>Kanso v2.8.0 (Build 419)</Text>
       </ScrollView>
+
+      <LogoutConfirmationModal
+        visible={showLogoutModal}
+        onCancel={() => setShowLogoutModal(false)}
+        onConfirm={() => {
+          setShowLogoutModal(false);
+          onLogout?.();
+        }}
+      />
     </SafeAreaView>
   );
 }

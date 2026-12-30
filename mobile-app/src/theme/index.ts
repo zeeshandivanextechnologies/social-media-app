@@ -82,11 +82,11 @@ export const typography = {
 
 export const shadows = {
   input: {
-    shadowColor: '#58413C',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   button: {
     shadowColor: '#000000',

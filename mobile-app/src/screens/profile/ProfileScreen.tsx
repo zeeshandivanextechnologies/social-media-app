@@ -20,6 +20,7 @@ import {
   UserSquare2,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import ImageViewerModal from '../../components/ImageViewerModal';
 
 interface ProfileScreenProps {
   onCreatePost?: () => void;
@@ -77,6 +78,7 @@ export default function ProfileScreen({
   const [activeTab, setActiveTab] = useState<'grid' | 'reels' | 'tagged'>(
     'grid'
   );
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -284,6 +286,7 @@ export default function ProfileScreen({
             <TouchableOpacity
               key={index}
               style={styles.gridItem}
+              onPress={() => setViewerIndex(index)}
               activeOpacity={0.85}
             >
               <Image
@@ -295,6 +298,13 @@ export default function ProfileScreen({
           ))}
         </View>
       </ScrollView>
+
+      <ImageViewerModal
+        visible={viewerIndex !== null}
+        images={GRID_POSTS}
+        initialIndex={viewerIndex ?? 0}
+        onClose={() => setViewerIndex(null)}
+      />
     </SafeAreaView>
   );
 }

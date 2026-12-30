@@ -25,6 +25,7 @@ import {
 import { colors, radius, spacing, typography } from '../../theme';
 import ForYouFeedScreen from './ForYouFeedScreen';
 import LatestFeedScreen from './LatestFeedScreen';
+import PostOptionsBottomSheet from '../../components/PostOptionsBottomSheet';
 
 interface PostItem {
   id: string;
@@ -83,6 +84,8 @@ interface FollowingFeedScreenProps {
   onOpenMessages?: () => void;
   onOpenNotifications?: () => void;
   onOpenSearch?: () => void;
+  onOpenComments?: () => void;
+  onOpenShare?: () => void;
 }
 
 export default function FollowingFeedScreen({
@@ -91,9 +94,12 @@ export default function FollowingFeedScreen({
   onOpenMessages,
   onOpenNotifications,
   onOpenSearch,
+  onOpenComments,
+  onOpenShare,
 }: FollowingFeedScreenProps) {
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('Following');
   const [posts, setPosts] = useState<PostItem[]>(INITIAL_POSTS);
+  const [optionsPost, setOptionsPost] = useState<PostItem | null>(null);
   const lastTapMap = useRef<Record<string, number>>({});
   const [activeHeartId, setActiveHeartId] = useState<string | null>(null);
   const heartScale = useRef(new Animated.Value(0)).current;
@@ -135,10 +141,10 @@ export default function FollowingFeedScreen({
       prev.map((post) =>
         post.id === id
           ? {
-              ...post,
-              isLiked: !post.isLiked,
-              likes: post.isLiked ? post.likes - 1 : post.likes + 1,
-            }
+            ...post,
+            isLiked: !post.isLiked,
+            likes: post.isLiked ? post.likes - 1 : post.likes + 1,
+          }
           : post
       )
     );
@@ -226,160 +232,183 @@ export default function FollowingFeedScreen({
 
       {/* Feed Stream */}
       {activeTab === 'For You' ? (
-        <ForYouFeedScreen onSeeAllCreators={onSeeAllCreators} />
+        <ForYouFeedScreen
+          onSeeAllCreators={onSeeAllCreators}
+          onOpenComments={onOpenComments}
+          onOpenProfile={onOpenProfile}
+          onOpenShare={onOpenShare}
+        />
       ) : activeTab === 'Latest' ? (
-        <LatestFeedScreen />
+        <LatestFeedScreen
+          onOpenComments={onOpenComments}
+          onOpenProfile={onOpenProfile}
+        />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.feedContent}
         >
-        {posts.map((post, index) => (
-          <View
-            key={post.id}
-            style={[styles.postCard, index > 0 && styles.postDivider]}
-          >
-            {/* Post Header */}
-            <View style={styles.postHeader}>
-              <TouchableOpacity
-                style={styles.authorRow}
-                onPress={onOpenProfile}
-                activeOpacity={0.75}
-              >
-                <View style={styles.avatar}>
-                  <Image
-                    source={post.avatar}
-                    style={styles.avatarImage}
-                    resizeMode="cover"
-                  />
-                </View>
-                <View>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.authorName}>{post.author}</Text>
-                    {post.verified && (
-                      <BadgeCheck
-                        color={colors.primary}
-                        size={15}
-                        strokeWidth={2}
-                      />
-                    )}
-                  </View>
-                  <Text style={styles.postMeta}>{post.meta}</Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.moreButton} activeOpacity={0.7}>
-                <MoreHorizontal
-                  color={colors.textPrimary}
-                  size={18}
-                  strokeWidth={1.75}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* Post Image (Double-tap to Like) */}
-            <View style={styles.mediaPadding}>
-              <Pressable
-                style={styles.imageFrame}
-                onPress={() => handleImagePress(post)}
-              >
-                <Image
-                  source={post.image}
-                  style={styles.postImage}
-                  resizeMode="cover"
-                />
-                {activeHeartId === post.id && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.heartOverlay,
-                      {
-                        opacity: heartOpacity,
-                        transform: [{ scale: heartScale }],
-                      },
-                    ]}
-                  >
-                    <Heart
-                      color={colors.buttonText}
-                      fill={colors.primary}
-                      size={84}
-                      strokeWidth={1.5}
+          {posts.map((post, index) => (
+            <View
+              key={post.id}
+              style={[styles.postCard, index > 0 && styles.postDivider]}
+            >
+              {/* Post Header */}
+              <View style={styles.postHeader}>
+                <TouchableOpacity
+                  style={styles.authorRow}
+                  onPress={onOpenProfile}
+                  activeOpacity={0.75}
+                >
+                  <View style={styles.avatar}>
+                    <Image
+                      source={post.avatar}
+                      style={styles.avatarImage}
+                      resizeMode="cover"
                     />
-                  </Animated.View>
-                )}
-              </Pressable>
-            </View>
-
-            {/* Action Row */}
-            <View style={styles.actionsRow}>
-              <View style={styles.leftActions}>
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={() => toggleLike(post.id)}
-                  activeOpacity={0.7}
-                >
-                  <Heart
-                    color={post.isLiked ? colors.primary : colors.textPrimary}
-                    fill={post.isLiked ? colors.primary : 'transparent'}
-                    size={22}
-                    strokeWidth={1.75}
-                  />
-                  <Text
-                    style={[
-                      styles.actionCount,
-                      post.isLiked && styles.actionCountActive,
-                    ]}
-                  >
-                    {post.likes}
-                  </Text>
+                  </View>
+                  <View>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.authorName}>{post.author}</Text>
+                      {post.verified && (
+                        <BadgeCheck
+                          color={colors.primary}
+                          size={15}
+                          strokeWidth={2}
+                        />
+                      )}
+                    </View>
+                    <Text style={styles.postMeta}>{post.meta}</Text>
+                  </View>
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.actionButton}
+                  style={styles.moreButton}
+                  onPress={() => setOptionsPost(post)}
                   activeOpacity={0.7}
                 >
-                  <MessageCircle
+                  <MoreHorizontal
                     color={colors.textPrimary}
-                    size={21}
-                    strokeWidth={1.75}
-                  />
-                  <Text style={styles.actionCount}>{post.comments}</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity activeOpacity={0.7}>
-                  <Send
-                    color={colors.textPrimary}
-                    size={20}
+                    size={18}
                     strokeWidth={1.75}
                   />
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity
-                onPress={() => toggleSave(post.id)}
-                activeOpacity={0.7}
-              >
-                <Bookmark
-                  color={post.isSaved ? colors.primary : colors.textPrimary}
-                  fill={post.isSaved ? colors.primary : 'transparent'}
-                  size={21}
-                  strokeWidth={1.75}
-                />
-              </TouchableOpacity>
-            </View>
+              {/* Post Image (Double-tap to Like) */}
+              <View style={styles.mediaPadding}>
+                <Pressable
+                  style={styles.imageFrame}
+                  onPress={() => handleImagePress(post)}
+                >
+                  <Image
+                    source={post.image}
+                    style={styles.postImage}
+                    resizeMode="cover"
+                  />
+                  {activeHeartId === post.id && (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.heartOverlay,
+                        {
+                          opacity: heartOpacity,
+                          transform: [{ scale: heartScale }],
+                        },
+                      ]}
+                    >
+                      <Heart
+                        color={colors.buttonText}
+                        fill={colors.primary}
+                        size={84}
+                        strokeWidth={1.5}
+                      />
+                    </Animated.View>
+                  )}
+                </Pressable>
+              </View>
 
-            {/* Caption */}
-            <View style={styles.captionBox}>
-              <Text style={styles.captionText}>
-                <Text style={styles.captionHandle}>{post.handle} </Text>
-                {post.caption}{' '}
-                <Text style={styles.captionTags}>{post.tags}</Text>
-              </Text>
+              {/* Action Row */}
+              <View style={styles.actionsRow}>
+                <View style={styles.leftActions}>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => toggleLike(post.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Heart
+                      color={post.isLiked ? colors.primary : colors.textPrimary}
+                      fill={post.isLiked ? colors.primary : 'transparent'}
+                      size={22}
+                      strokeWidth={1.75}
+                    />
+                    <Text
+                      style={[
+                        styles.actionCount,
+                        post.isLiked && styles.actionCountActive,
+                      ]}
+                    >
+                      {post.likes}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={onOpenComments}
+                    activeOpacity={0.7}
+                  >
+                    <MessageCircle
+                      color={colors.textPrimary}
+                      size={21}
+                      strokeWidth={1.75}
+                    />
+                    <Text style={styles.actionCount}>{post.comments}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity activeOpacity={0.7}>
+                    <Send
+                      color={colors.textPrimary}
+                      size={20}
+                      strokeWidth={1.75}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => toggleSave(post.id)}
+                  activeOpacity={0.7}
+                >
+                  <Bookmark
+                    color={post.isSaved ? colors.primary : colors.textPrimary}
+                    fill={post.isSaved ? colors.primary : 'transparent'}
+                    size={21}
+                    strokeWidth={1.75}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              {/* Caption */}
+              <View style={styles.captionBox}>
+                <Text style={styles.captionText}>
+                  <Text style={styles.captionHandle}>{post.handle} </Text>
+                  {post.caption}{' '}
+                  <Text style={styles.captionTags}>{post.tags}</Text>
+                </Text>
+              </View>
             </View>
-          </View>
-        ))}
+          ))}
         </ScrollView>
       )}
+
+      <PostOptionsBottomSheet
+        visible={!!optionsPost}
+        handle={optionsPost ? `@${optionsPost.handle}` : undefined}
+        onClose={() => setOptionsPost(null)}
+        onSave={() => {
+          if (optionsPost) toggleSave(optionsPost.id);
+        }}
+        onShare={() => onOpenShare?.()}
+      />
     </SafeAreaView>
   );
 }

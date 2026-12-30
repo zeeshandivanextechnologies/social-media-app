@@ -20,10 +20,12 @@ import { colors } from '../../theme';
 
 interface AppearanceLanguageScreenProps {
   onBack?: () => void;
+  onOpenLanguage?: () => void;
 }
 
 export default function AppearanceLanguageScreen({
   onBack,
+  onOpenLanguage,
 }: AppearanceLanguageScreenProps) {
   const [theme, setTheme] = useState<'warm' | 'espresso' | 'system'>('warm');
   const [alwaysCaptions, setAlwaysCaptions] = useState(true);
@@ -113,7 +115,11 @@ export default function AppearanceLanguageScreen({
 
         {/* LANGUAGE */}
         <Text style={[styles.sectionLabel, styles.sectionGap]}>LANGUAGE</Text>
-        <TouchableOpacity style={styles.singleCard} activeOpacity={0.75}>
+        <TouchableOpacity
+          style={styles.singleCard}
+          onPress={onOpenLanguage}
+          activeOpacity={0.75}
+        >
           <View style={styles.rowInfo}>
             <Text style={styles.rowTitle}>App Language</Text>
             <Text style={styles.rowSubtitle}>English (United States)</Text>

@@ -7,6 +7,13 @@ import HomeScreen from '../screens/HomeScreen';
 import FollowingFeedScreen from '../screens/feed/FollowingFeedScreen';
 import SuggestedCreatorsScreen from '../screens/feed/SuggestedCreatorsScreen';
 import TrendingPostsScreen from '../screens/feed/TrendingPostsScreen';
+import FeedPreferencesScreen from '../screens/feed/FeedPreferencesScreen';
+import FeedStatesScreen from '../screens/feed/FeedStatesScreen';
+import ForYouFeedScreen from '../screens/feed/ForYouFeedScreen';
+import LatestFeedScreen from '../screens/feed/LatestFeedScreen';
+import LikedPostsScreen from '../screens/feed/LikedPostsScreen';
+import RecentlyViewedScreen from '../screens/feed/RecentlyViewedScreen';
+import SavedPostsScreen from '../screens/feed/SavedPostsScreen';
 import CreatePostScreen from '../screens/posts/CreatePostScreen';
 import EditMediaScreen from '../screens/posts/EditMediaScreen';
 import TagPeopleScreen from '../screens/posts/TagPeopleScreen';
@@ -70,6 +77,8 @@ import RemixReelScreen from '../screens/reels/RemixReelScreen';
 import ReelDraftsScreen from '../screens/reels/ReelDraftsScreen';
 import SelectCoverScreen from '../screens/reels/SelectCoverScreen';
 import ReelAudienceScreen from '../screens/reels/ReelAudienceScreen';
+import ReelInsightsScreen from '../screens/reels/ReelInsightsScreen';
+import TemplatesEffectsScreen from '../screens/reels/TemplatesEffectsScreen';
 import ChatInboxScreen from '../screens/chat/ChatInboxScreen';
 import MessageRequestsScreen from '../screens/chat/MessageRequestsScreen';
 import DirectChatScreen from '../screens/chat/DirectChatScreen';
@@ -110,6 +119,25 @@ import SubscriptionPlansScreen from '../screens/profile/SubscriptionPlansScreen'
 import SubscribersScreen from '../screens/profile/SubscribersScreen';
 import ExclusiveContentScreen from '../screens/profile/ExclusiveContentScreen';
 import BrandCollabsScreen from '../screens/profile/BrandCollabsScreen';
+import PartnershipRequestsScreen from '../screens/profile/PartnershipRequestsScreen';
+import AdManagerScreen from '../screens/profile/AdManagerScreen';
+import BoostPostScreen from '../screens/profile/BoostPostScreen';
+import CampaignResultsScreen from '../screens/profile/CampaignResultsScreen';
+import EligibilityStatusScreen from '../screens/profile/EligibilityStatusScreen';
+import LivePreviewScreen from '../screens/social/LivePreviewScreen';
+import GoLiveSettingsScreen from '../screens/social/GoLiveSettingsScreen';
+import LiveAudienceScreen from '../screens/social/LiveAudienceScreen';
+import LiveCommentsScreen from '../screens/social/LiveCommentsScreen';
+import LiveModeratorsScreen from '../screens/social/LiveModeratorsScreen';
+import AddGuestScreen from '../screens/social/AddGuestScreen';
+import LiveGiftsScreen from '../screens/social/LiveGiftsScreen';
+import LiveGiftsHistoryScreen from '../screens/social/LiveGiftsHistoryScreen';
+import LiveReportScreen from '../screens/social/LiveReportScreen';
+import LiveReplayScreen from '../screens/social/LiveReplayScreen';
+import LiveAnalyticsScreen from '../screens/social/LiveAnalyticsScreen';
+import LiveModerationSettingsScreen from '../screens/social/LiveModerationSettingsScreen';
+import ArchiveScreen from '../screens/profile/ArchiveScreen';
+import AudienceListsScreen from '../screens/profile/AudienceListsScreen';
 import NotificationsScreen from '../screens/social/NotificationsScreen';
 import LikesNotificationsScreen from '../screens/social/LikesNotificationsScreen';
 import CommentsNotificationsScreen from '../screens/social/CommentsNotificationsScreen';
@@ -120,6 +148,49 @@ import LiveAlertsScreen from '../screens/social/LiveAlertsScreen';
 import PushNotificationSettingsScreen from '../screens/settings/PushNotificationSettingsScreen';
 import EmailNotificationSettingsScreen from '../screens/settings/EmailNotificationSettingsScreen';
 import InAppAlertsScreen from '../screens/settings/InAppAlertsScreen';
+import LoginActivityScreen from '../screens/settings/LoginActivityScreen';
+import DeviceManagementScreen from '../screens/settings/DeviceManagementScreen';
+import LoginAlertsScreen from '../screens/settings/LoginAlertsScreen';
+import PrivacyCheckupScreen from '../screens/settings/PrivacyCheckupScreen';
+import WhoCanTagMeScreen from '../screens/settings/WhoCanTagMeScreen';
+import WhoCanMentionMeScreen from '../screens/settings/WhoCanMentionMeScreen';
+import WhoCanMessageMeScreen from '../screens/settings/WhoCanMessageMeScreen';
+import CommentControlsScreen from '../screens/settings/CommentControlsScreen';
+import SensitiveContentScreen from '../screens/settings/SensitiveContentScreen';
+import ReportHistoryScreen from '../screens/settings/ReportHistoryScreen';
+import AppealSubmittedScreen from '../screens/settings/AppealSubmittedScreen';
+import CommunityGuidelinesScreen from '../screens/settings/CommunityGuidelinesScreen';
+import TermsConditionsScreen from '../screens/settings/TermsConditionsScreen';
+import PrivacyPolicyScreen from '../screens/settings/PrivacyPolicyScreen';
+import HelpCenterScreen from '../screens/settings/HelpCenterScreen';
+import ContactSupportScreen from '../screens/settings/ContactSupportScreen';
+import FaqScreen from '../screens/settings/FaqScreen';
+import CreateSupportTicketScreen from '../screens/settings/CreateSupportTicketScreen';
+import MySupportTicketsScreen from '../screens/settings/MySupportTicketsScreen';
+import SupportTicketDetailScreen from '../screens/settings/SupportTicketDetailScreen';
+import FeedbackScreen from '../screens/settings/FeedbackScreen';
+import ReportProblemScreen from '../screens/settings/ReportProblemScreen';
+import BugReportScreen from '../screens/settings/BugReportScreen';
+import FeatureRequestScreen from '../screens/settings/FeatureRequestScreen';
+import AppVersionScreen from '../screens/settings/AppVersionScreen';
+import AppLanguageScreen from '../screens/settings/AppLanguageScreen';
+import ThemeSelectionScreen from '../screens/settings/ThemeSelectionScreen';
+import DataSaverScreen from '../screens/settings/DataSaverScreen';
+import MediaAutoDownloadScreen from '../screens/settings/MediaAutoDownloadScreen';
+import UploadQualityScreen from '../screens/settings/UploadQualityScreen';
+import AccessibilitySettingsScreen from '../screens/settings/AccessibilitySettingsScreen';
+import FontSizeSettingsScreen from '../screens/settings/FontSizeSettingsScreen';
+import StorageManagementScreen from '../screens/settings/StorageManagementScreen';
+import CacheManagementScreen from '../screens/settings/CacheManagementScreen';
+import LocationPermissionsScreen from '../screens/settings/LocationPermissionsScreen';
+import MicrophonePermissionsScreen from '../screens/settings/MicrophonePermissionsScreen';
+import CameraPermissionsScreen from '../screens/settings/CameraPermissionsScreen';
+import ContactsSyncScreen from '../screens/settings/ContactsSyncScreen';
+import CalendarSyncScreen from '../screens/settings/CalendarSyncScreen';
+import AboutAppScreen from '../screens/settings/AboutAppScreen';
+import WhatsNewScreen from '../screens/settings/WhatsNewScreen';
+import RateAppScreen from '../screens/settings/RateAppScreen';
+import ShareAppScreen from '../screens/settings/ShareAppScreen';
 import ExploreSearchScreen from '../screens/social/ExploreSearchScreen';
 import ActiveSearchScreen from '../screens/search/ActiveSearchScreen';
 import SearchResultsScreen from '../screens/search/SearchResultsScreen';
@@ -172,6 +243,7 @@ import OnboardingScreen from '../screens/auth/OnboardingScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
 import VerifyOtpScreen from '../screens/auth/VerifyOtpScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
+import ResetPasswordScreen from '../screens/auth/ResetPasswordScreen';
 import CreateUsernameScreen from '../screens/auth/CreateUsernameScreen';
 import CompleteProfileScreen from '../screens/auth/CompleteProfileScreen';
 import SelectInterestsScreen from '../screens/auth/SelectInterestsScreen';
@@ -199,6 +271,8 @@ function MainTabs({
   onOpenReelCamera,
   onOpenAudio,
   onOpenReelComments,
+  onOpenComments,
+  onOpenShare,
   onEditMedia,
   onTagPeople,
   onSaveDraft,
@@ -221,6 +295,8 @@ function MainTabs({
   onOpenReelCamera: () => void;
   onOpenAudio: () => void;
   onOpenReelComments: () => void;
+  onOpenComments: () => void;
+  onOpenShare: () => void;
   onEditMedia: () => void;
   onTagPeople: () => void;
   onSaveDraft: () => void;
@@ -266,6 +342,8 @@ function MainTabs({
             onOpenMessages={onOpenMessages}
             onOpenNotifications={onOpenNotifications}
             onOpenSearch={onOpenSearch}
+            onOpenComments={onOpenComments}
+            onOpenShare={onOpenShare}
           />
         )}
       </Tab.Screen>
@@ -343,7 +421,7 @@ function MainTabs({
           ),
         }}
       >
-        {() => (
+        {({ navigation }) => (
           <ProfileScreen
             onEditProfile={onEditProfile}
             onShareProfile={onShareProfile}
@@ -353,6 +431,7 @@ function MainTabs({
             onCreateStory={onCreateStory}
             onOpenInsights={onOpenInsights}
             onOpenMenu={onOpenMenu}
+            onCreatePost={() => navigation.navigate('Create')}
           />
         )}
       </Tab.Screen>
@@ -388,7 +467,8 @@ const tabStyles = StyleSheet.create({
 });
 
 export default function AppNavigator() {
-  const [authStep, setAuthStep] = useState<'splash' | 'welcome' | 'login' | 'onboarding' | 'register' | 'verifyOtp' | 'forgotPassword' | 'createUsername' | 'completeProfile' | 'selectInterests' | 'findFriends' | 'appPermissions' | 'twoFactor' | 'main'>('splash');
+  const [authStep, setAuthStep] = useState<'splash' | 'welcome' | 'login' | 'onboarding' | 'register' | 'verifyOtp' | 'forgotPassword' | 'verifyResetOtp' | 'resetPassword' | 'createUsername' | 'completeProfile' | 'selectInterests' | 'findFriends' | 'appPermissions' | 'twoFactor' | 'main'>('splash');
+  const [resetEmail, setResetEmail] = useState('');
   const [showSuggestedCreators, setShowSuggestedCreators] = useState(false);
   const [showOtherProfile, setShowOtherProfile] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -409,6 +489,35 @@ export default function AppNavigator() {
   const [showSubscribers, setShowSubscribers] = useState(false);
   const [showExclusiveContent, setShowExclusiveContent] = useState(false);
   const [showBrandCollabs, setShowBrandCollabs] = useState(false);
+  const [showPartnershipRequests, setShowPartnershipRequests] = useState(false);
+  const [showAdManager, setShowAdManager] = useState(false);
+  const [showBoostPost, setShowBoostPost] = useState(false);
+  const [showCampaignResults, setShowCampaignResults] = useState(false);
+  const [showEligibilityStatus, setShowEligibilityStatus] = useState(false);
+  const [showLivePreview, setShowLivePreview] = useState(false);
+  const [showGoLiveSettings, setShowGoLiveSettings] = useState(false);
+  const [showLiveAudience, setShowLiveAudience] = useState(false);
+  const [showLiveComments, setShowLiveComments] = useState(false);
+  const [showLiveModerators, setShowLiveModerators] = useState(false);
+  const [showAddGuest, setShowAddGuest] = useState(false);
+  const [showLiveGifts, setShowLiveGifts] = useState(false);
+  const [showLiveGiftsHistory, setShowLiveGiftsHistory] = useState(false);
+  const [showLiveReport, setShowLiveReport] = useState(false);
+  const [showLiveReplay, setShowLiveReplay] = useState(false);
+  const [showLiveAnalytics, setShowLiveAnalytics] = useState(false);
+  const [showLiveModerationSettings, setShowLiveModerationSettings] =
+    useState(false);
+  const [showFeedPreferences, setShowFeedPreferences] = useState(false);
+  const [showFeedStates, setShowFeedStates] = useState(false);
+  const [showForYouFeed, setShowForYouFeed] = useState(false);
+  const [showLatestFeed, setShowLatestFeed] = useState(false);
+  const [showLikedPosts, setShowLikedPosts] = useState(false);
+  const [showRecentlyViewed, setShowRecentlyViewed] = useState(false);
+  const [showSavedPosts, setShowSavedPosts] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
+  const [showAudienceLists, setShowAudienceLists] = useState(false);
+  const [showReelInsights, setShowReelInsights] = useState(false);
+  const [showTemplatesEffects, setShowTemplatesEffects] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showLikesNotifs, setShowLikesNotifs] = useState(false);
   const [showCommentsNotifs, setShowCommentsNotifs] = useState(false);
@@ -441,6 +550,52 @@ export default function AppNavigator() {
   const [showPushSettings, setShowPushSettings] = useState(false);
   const [showEmailSettings, setShowEmailSettings] = useState(false);
   const [showInAppAlerts, setShowInAppAlerts] = useState(false);
+  const [showLoginActivity, setShowLoginActivity] = useState(false);
+  const [showDeviceManagement, setShowDeviceManagement] = useState(false);
+  const [showLoginAlerts, setShowLoginAlerts] = useState(false);
+  const [showPrivacyCheckup, setShowPrivacyCheckup] = useState(false);
+  const [showWhoCanTagMe, setShowWhoCanTagMe] = useState(false);
+  const [showWhoCanMentionMe, setShowWhoCanMentionMe] = useState(false);
+  const [showWhoCanMessageMe, setShowWhoCanMessageMe] = useState(false);
+  const [showCommentControls, setShowCommentControls] = useState(false);
+  const [showSensitiveContent, setShowSensitiveContent] = useState(false);
+  const [showReportHistory, setShowReportHistory] = useState(false);
+  const [showAppealSubmitted, setShowAppealSubmitted] = useState(false);
+  const [showCommunityGuidelines, setShowCommunityGuidelines] =
+    useState(false);
+  const [showTermsConditions, setShowTermsConditions] = useState(false);
+  const [showPrivacyPolicy, setShowPrivacyPolicy] = useState(false);
+  const [showHelpCenter, setShowHelpCenter] = useState(false);
+  const [showContactSupport, setShowContactSupport] = useState(false);
+  const [showFaq, setShowFaq] = useState(false);
+  const [showCreateTicket, setShowCreateTicket] = useState(false);
+  const [showMyTickets, setShowMyTickets] = useState(false);
+  const [showTicketDetail, setShowTicketDetail] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [showReportProblem, setShowReportProblem] = useState(false);
+  const [showBugReport, setShowBugReport] = useState(false);
+  const [showFeatureRequest, setShowFeatureRequest] = useState(false);
+  const [showAppVersion, setShowAppVersion] = useState(false);
+  const [showAppLanguage, setShowAppLanguage] = useState(false);
+  const [showThemeSelection, setShowThemeSelection] = useState(false);
+  const [showDataSaver, setShowDataSaver] = useState(false);
+  const [showMediaAutoDownload, setShowMediaAutoDownload] = useState(false);
+  const [showUploadQuality, setShowUploadQuality] = useState(false);
+  const [showAccessibility, setShowAccessibility] = useState(false);
+  const [showFontSize, setShowFontSize] = useState(false);
+  const [showStorageManagement, setShowStorageManagement] = useState(false);
+  const [showCacheManagement, setShowCacheManagement] = useState(false);
+  const [showLocationPermissions, setShowLocationPermissions] =
+    useState(false);
+  const [showMicrophonePermissions, setShowMicrophonePermissions] =
+    useState(false);
+  const [showCameraPermissions, setShowCameraPermissions] = useState(false);
+  const [showContactsSync, setShowContactsSync] = useState(false);
+  const [showCalendarSync, setShowCalendarSync] = useState(false);
+  const [showAboutApp, setShowAboutApp] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [showRateApp, setShowRateApp] = useState(false);
+  const [showShareApp, setShowShareApp] = useState(false);
   const [showExploreSearch, setShowExploreSearch] = useState(false);
   const [showActiveSearch, setShowActiveSearch] = useState(false);
   const [showSearchResults, setShowSearchResults] = useState(false);
@@ -463,6 +618,7 @@ export default function AppNavigator() {
   const [showAccountCenter, setShowAccountCenter] = useState(false);
   const [showPrivacyControls, setShowPrivacyControls] = useState(false);
   const [showSecuritySessions, setShowSecuritySessions] = useState(false);
+  const [showTwoFactorSettings, setShowTwoFactorSettings] = useState(false);
   const [showBlockedRestricted, setShowBlockedRestricted] = useState(false);
   const [showNotifPrefs, setShowNotifPrefs] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
@@ -666,6 +822,32 @@ export default function AppNavigator() {
     return (
       <ForgotPasswordScreen
         onBack={() => setAuthStep('login')}
+        onSendCode={(email) => {
+          setResetEmail(email);
+          setAuthStep('verifyResetOtp');
+        }}
+        onUpdatePassword={() => setAuthStep('login')}
+        onBackToSignIn={() => setAuthStep('login')}
+      />
+    );
+  }
+
+  if (authStep === 'verifyResetOtp') {
+    return (
+      <VerifyOtpScreen
+        contact={resetEmail || 'alex@kanso.social'}
+        onBack={() => setAuthStep('forgotPassword')}
+        onChangeEmail={() => setAuthStep('forgotPassword')}
+        onVerify={() => setAuthStep('resetPassword')}
+      />
+    );
+  }
+
+  if (authStep === 'resetPassword') {
+    return (
+      <ResetPasswordScreen
+        email={resetEmail || undefined}
+        onBack={() => setAuthStep('verifyResetOtp')}
         onUpdatePassword={() => setAuthStep('login')}
         onBackToSignIn={() => setAuthStep('login')}
       />
@@ -1706,6 +1888,22 @@ export default function AppNavigator() {
           setShowHelpStatus(false);
           setShowSettingsHub(true);
         }}
+        onReportProblem={() => {
+          setShowHelpStatus(false);
+          setShowReportProblem(true);
+        }}
+        onOpenHelpCenter={() => {
+          setShowHelpStatus(false);
+          setShowHelpCenter(true);
+        }}
+        onOpenTerms={() => {
+          setShowHelpStatus(false);
+          setShowTermsConditions(true);
+        }}
+        onOpenPrivacyPolicy={() => {
+          setShowHelpStatus(false);
+          setShowPrivacyPolicy(true);
+        }}
         onDeactivate={() => {
           setShowHelpStatus(false);
           setShowDeactivateAccount(true);
@@ -1792,6 +1990,10 @@ export default function AppNavigator() {
           setShowAppearance(false);
           setShowSettingsHub(true);
         }}
+        onOpenLanguage={() => {
+          setShowAppearance(false);
+          setShowAppLanguage(true);
+        }}
       />
     );
   }
@@ -1814,6 +2016,25 @@ export default function AppNavigator() {
           setShowBlockedRestricted(false);
           setShowSettingsHub(true);
         }}
+        onAddAccount={() => {
+          setShowBlockedRestricted(false);
+          setShowSearchPeople(true);
+        }}
+      />
+    );
+  }
+
+  if (showTwoFactorSettings) {
+    return (
+      <TwoFactorTermsScreen
+        onBack={() => {
+          setShowTwoFactorSettings(false);
+          setShowSecuritySessions(true);
+        }}
+        onFinish={() => {
+          setShowTwoFactorSettings(false);
+          setShowSecuritySessions(true);
+        }}
       />
     );
   }
@@ -1828,6 +2049,10 @@ export default function AppNavigator() {
         onOpenChangePassword={() => {
           setShowSecuritySessions(false);
           setShowChangePassword(true);
+        }}
+        onOpenTwoFactor={() => {
+          setShowSecuritySessions(false);
+          setShowTwoFactorSettings(true);
         }}
       />
     );
@@ -1949,6 +2174,14 @@ export default function AppNavigator() {
           setShowPrivacyControls(false);
           setShowSettingsHub(true);
         }}
+        onOpenComments={() => {
+          setShowPrivacyControls(false);
+          setShowCommentControls(true);
+        }}
+        onOpenTags={() => {
+          setShowPrivacyControls(false);
+          setShowWhoCanTagMe(true);
+        }}
         onOpenStoryPrivacy={() => {
           setShowPrivacyControls(false);
           setShowStoryPrivacy(true);
@@ -2055,6 +2288,68 @@ export default function AppNavigator() {
         onOpenCommunities={() => {
           setShowSettingsHub(false);
           setShowCommunities(true);
+        }}
+        onOpenRoute={(route) => {
+          setShowSettingsHub(false);
+          const map: Record<string, (v: boolean) => void> = {
+            appLanguage: setShowAppLanguage,
+            themeSelection: setShowThemeSelection,
+            dataSaver: setShowDataSaver,
+            mediaAutoDownload: setShowMediaAutoDownload,
+            uploadQuality: setShowUploadQuality,
+            accessibility: setShowAccessibility,
+            storageManagement: setShowStorageManagement,
+            pushSettings: setShowPushSettings,
+            inAppAlerts: setShowInAppAlerts,
+            feedPreferences: setShowFeedPreferences,
+            feedStates: setShowFeedStates,
+            forYouFeed: setShowForYouFeed,
+            latestFeed: setShowLatestFeed,
+            likedPosts: setShowLikedPosts,
+            savedPosts: setShowSavedPosts,
+            recentlyViewed: setShowRecentlyViewed,
+            recentlyDeleted: setShowRecentlyDeleted,
+            archive: setShowArchive,
+            favorites: setShowFavorites,
+            audienceLists: setShowAudienceLists,
+            reelInsights: setShowReelInsights,
+            templatesEffects: setShowTemplatesEffects,
+            privacyCheckup: setShowPrivacyCheckup,
+            whoCanTagMe: setShowWhoCanTagMe,
+            whoCanMentionMe: setShowWhoCanMentionMe,
+            whoCanMessageMe: setShowWhoCanMessageMe,
+            commentControls: setShowCommentControls,
+            sensitiveContent: setShowSensitiveContent,
+            reportHistory: setShowReportHistory,
+            appealSubmitted: setShowAppealSubmitted,
+            loginActivity: setShowLoginActivity,
+            deviceManagement: setShowDeviceManagement,
+            loginAlerts: setShowLoginAlerts,
+            locationPermissions: setShowLocationPermissions,
+            cameraPermissions: setShowCameraPermissions,
+            microphonePermissions: setShowMicrophonePermissions,
+            contactsSync: setShowContactsSync,
+            calendarSync: setShowCalendarSync,
+            earningsDashboard: setShowEarningsDashboard,
+            eligibilityStatus: setShowEligibilityStatus,
+            partnershipRequests: setShowPartnershipRequests,
+            adManager: setShowAdManager,
+            livePreview: setShowLivePreview,
+            liveAnalytics: setShowLiveAnalytics,
+            liveGiftsHistory: setShowLiveGiftsHistory,
+            liveReport: setShowLiveReport,
+            helpCenter: setShowHelpCenter,
+            feedback: setShowFeedback,
+            bugReport: setShowBugReport,
+            featureRequest: setShowFeatureRequest,
+            communityGuidelines: setShowCommunityGuidelines,
+            termsConditions: setShowTermsConditions,
+            privacyPolicy: setShowPrivacyPolicy,
+            aboutApp: setShowAboutApp,
+            rateApp: setShowRateApp,
+            shareApp: setShowShareApp,
+          };
+          map[route]?.(true);
         }}
         onLogout={() => {
           setShowSettingsHub(false);
@@ -3061,6 +3356,807 @@ export default function AppNavigator() {
     );
   }
 
+  if (showFeedPreferences) {
+    return (
+      <FeedPreferencesScreen onBack={() => setShowFeedPreferences(false)} />
+    );
+  }
+
+  if (showFeedStates) {
+    return <FeedStatesScreen onBack={() => setShowFeedStates(false)} />;
+  }
+
+  if (showForYouFeed) {
+    return (
+      <ForYouFeedScreen
+        onOpenComments={() => setShowComments(true)}
+      />
+    );
+  }
+
+  if (showLatestFeed) {
+    return <LatestFeedScreen />;
+  }
+
+  if (showLikedPosts) {
+    return <LikedPostsScreen onBack={() => setShowLikedPosts(false)} />;
+  }
+
+  if (showRecentlyViewed) {
+    return <RecentlyViewedScreen onBack={() => setShowRecentlyViewed(false)} />;
+  }
+
+  if (showSavedPosts) {
+    return <SavedPostsScreen onBack={() => setShowSavedPosts(false)} />;
+  }
+
+  if (showArchive) {
+    return <ArchiveScreen onBack={() => setShowArchive(false)} />;
+  }
+
+  if (showAudienceLists) {
+    return <AudienceListsScreen onBack={() => setShowAudienceLists(false)} />;
+  }
+
+  if (showReelInsights) {
+    return <ReelInsightsScreen onBack={() => setShowReelInsights(false)} />;
+  }
+
+  if (showTemplatesEffects) {
+    return (
+      <TemplatesEffectsScreen onBack={() => setShowTemplatesEffects(false)} />
+    );
+  }
+
+  if (showShareApp) {
+    return (
+      <ShareAppScreen
+        onBack={() => setShowShareApp(false)}
+        onOpenQr={() => {
+          setShowShareApp(false);
+          setShowShareQr(true);
+        }}
+      />
+    );
+  }
+
+  if (showRateApp) {
+    return (
+      <RateAppScreen
+        onBack={() => setShowRateApp(false)}
+        onSubmit={() => setShowRateApp(false)}
+      />
+    );
+  }
+
+  if (showWhatsNew) {
+    return (
+      <WhatsNewScreen
+        onBack={() => {
+          setShowWhatsNew(false);
+          setShowAboutApp(true);
+        }}
+      />
+    );
+  }
+
+  if (showAboutApp) {
+    return (
+      <AboutAppScreen
+        onBack={() => setShowAboutApp(false)}
+        onOpenWhatsNew={() => {
+          setShowAboutApp(false);
+          setShowWhatsNew(true);
+        }}
+        onOpenVersion={() => {
+          setShowAboutApp(false);
+          setShowAppVersion(true);
+        }}
+        onOpenGuidelines={() => {
+          setShowAboutApp(false);
+          setShowCommunityGuidelines(true);
+        }}
+        onOpenTerms={() => {
+          setShowAboutApp(false);
+          setShowTermsConditions(true);
+        }}
+      />
+    );
+  }
+
+  if (showCalendarSync) {
+    return (
+      <CalendarSyncScreen
+        onBack={() => setShowCalendarSync(false)}
+        onSave={() => setShowCalendarSync(false)}
+      />
+    );
+  }
+
+  if (showContactsSync) {
+    return (
+      <ContactsSyncScreen onBack={() => setShowContactsSync(false)} />
+    );
+  }
+
+  if (showCameraPermissions) {
+    return (
+      <CameraPermissionsScreen
+        onBack={() => setShowCameraPermissions(false)}
+      />
+    );
+  }
+
+  if (showMicrophonePermissions) {
+    return (
+      <MicrophonePermissionsScreen
+        onBack={() => setShowMicrophonePermissions(false)}
+      />
+    );
+  }
+
+  if (showLocationPermissions) {
+    return (
+      <LocationPermissionsScreen
+        onBack={() => setShowLocationPermissions(false)}
+      />
+    );
+  }
+
+  if (showCacheManagement) {
+    return (
+      <CacheManagementScreen
+        onBack={() => {
+          setShowCacheManagement(false);
+          setShowStorageManagement(true);
+        }}
+      />
+    );
+  }
+
+  if (showStorageManagement) {
+    return (
+      <StorageManagementScreen
+        onBack={() => setShowStorageManagement(false)}
+        onOpenCache={() => {
+          setShowStorageManagement(false);
+          setShowCacheManagement(true);
+        }}
+      />
+    );
+  }
+
+  if (showFontSize) {
+    return (
+      <FontSizeSettingsScreen
+        onBack={() => {
+          setShowFontSize(false);
+          setShowAccessibility(true);
+        }}
+        onApply={() => {
+          setShowFontSize(false);
+          setShowAccessibility(true);
+        }}
+      />
+    );
+  }
+
+  if (showAccessibility) {
+    return (
+      <AccessibilitySettingsScreen
+        onBack={() => setShowAccessibility(false)}
+        onOpenFontSize={() => {
+          setShowAccessibility(false);
+          setShowFontSize(true);
+        }}
+      />
+    );
+  }
+
+  if (showUploadQuality) {
+    return (
+      <UploadQualityScreen onBack={() => setShowUploadQuality(false)} />
+    );
+  }
+
+  if (showMediaAutoDownload) {
+    return (
+      <MediaAutoDownloadScreen
+        onBack={() => setShowMediaAutoDownload(false)}
+      />
+    );
+  }
+
+  if (showDataSaver) {
+    return <DataSaverScreen onBack={() => setShowDataSaver(false)} />;
+  }
+
+  if (showThemeSelection) {
+    return (
+      <ThemeSelectionScreen onBack={() => setShowThemeSelection(false)} />
+    );
+  }
+
+  if (showAppLanguage) {
+    return (
+      <AppLanguageScreen
+        onBack={() => setShowAppLanguage(false)}
+        onSave={() => setShowAppLanguage(false)}
+      />
+    );
+  }
+
+  if (showAppVersion) {
+    return (
+      <AppVersionScreen
+        onBack={() => {
+          setShowAppVersion(false);
+          setShowHelpCenter(true);
+        }}
+      />
+    );
+  }
+
+  if (showFeatureRequest) {
+    return (
+      <FeatureRequestScreen
+        onBack={() => {
+          setShowFeatureRequest(false);
+          setShowHelpCenter(true);
+        }}
+        onSubmit={() => {
+          setShowFeatureRequest(false);
+          setShowHelpCenter(true);
+        }}
+      />
+    );
+  }
+
+  if (showBugReport) {
+    return (
+      <BugReportScreen
+        onBack={() => {
+          setShowBugReport(false);
+          setShowHelpCenter(true);
+        }}
+        onSubmit={() => {
+          setShowBugReport(false);
+          setShowHelpCenter(true);
+        }}
+      />
+    );
+  }
+
+  if (showReportProblem) {
+    return (
+      <ReportProblemScreen
+        onBack={() => {
+          setShowReportProblem(false);
+          setShowHelpCenter(true);
+        }}
+        onSubmit={() => {
+          setShowReportProblem(false);
+          setShowHelpCenter(true);
+        }}
+      />
+    );
+  }
+
+  if (showFeedback) {
+    return (
+      <FeedbackScreen
+        onBack={() => {
+          setShowFeedback(false);
+          setShowHelpCenter(true);
+        }}
+        onSubmit={() => {
+          setShowFeedback(false);
+          setShowHelpCenter(true);
+        }}
+      />
+    );
+  }
+
+  if (showTicketDetail) {
+    return (
+      <SupportTicketDetailScreen
+        onBack={() => {
+          setShowTicketDetail(false);
+          setShowMyTickets(true);
+        }}
+      />
+    );
+  }
+
+  if (showMyTickets) {
+    return (
+      <MySupportTicketsScreen
+        onBack={() => {
+          setShowMyTickets(false);
+          setShowHelpCenter(true);
+        }}
+        onCreateTicket={() => {
+          setShowMyTickets(false);
+          setShowCreateTicket(true);
+        }}
+        onSelectTicket={() => {
+          setShowMyTickets(false);
+          setShowTicketDetail(true);
+        }}
+      />
+    );
+  }
+
+  if (showCreateTicket) {
+    return (
+      <CreateSupportTicketScreen
+        onBack={() => {
+          setShowCreateTicket(false);
+          setShowContactSupport(true);
+        }}
+        onSubmit={() => {
+          setShowCreateTicket(false);
+          setShowContactSupport(true);
+        }}
+      />
+    );
+  }
+
+  if (showFaq) {
+    return (
+      <FaqScreen
+        onBack={() => {
+          setShowFaq(false);
+          setShowHelpCenter(true);
+        }}
+        onAskSupport={() => {
+          setShowFaq(false);
+          setShowContactSupport(true);
+        }}
+      />
+    );
+  }
+
+  if (showContactSupport) {
+    return (
+      <ContactSupportScreen
+        onBack={() => {
+          setShowContactSupport(false);
+          setShowHelpCenter(true);
+        }}
+        onSubmitTicket={() => {
+          setShowContactSupport(false);
+          setShowCreateTicket(true);
+        }}
+        onOpenSecurity={() => {
+          setShowContactSupport(false);
+          setShowLoginActivity(true);
+        }}
+        onOpenPayouts={() => {
+          setShowContactSupport(false);
+          setShowPayoutSettings(true);
+        }}
+      />
+    );
+  }
+
+  if (showHelpCenter) {
+    return (
+      <HelpCenterScreen
+        onBack={() => setShowHelpCenter(false)}
+        onContactUs={() => {
+          setShowHelpCenter(false);
+          setShowContactSupport(true);
+        }}
+        onOpenFaq={() => {
+          setShowHelpCenter(false);
+          setShowFaq(true);
+        }}
+        onOpenTickets={() => {
+          setShowHelpCenter(false);
+          setShowMyTickets(true);
+        }}
+        onReportProblem={() => {
+          setShowHelpCenter(false);
+          setShowReportProblem(true);
+        }}
+        onOpenTagPrivacy={() => {
+          setShowHelpCenter(false);
+          setShowWhoCanTagMe(true);
+        }}
+      />
+    );
+  }
+
+  if (showPrivacyPolicy) {
+    return (
+      <PrivacyPolicyScreen onBack={() => setShowPrivacyPolicy(false)} />
+    );
+  }
+
+  if (showTermsConditions) {
+    return (
+      <TermsConditionsScreen onBack={() => setShowTermsConditions(false)} />
+    );
+  }
+
+  if (showCommunityGuidelines) {
+    return (
+      <CommunityGuidelinesScreen
+        onBack={() => setShowCommunityGuidelines(false)}
+      />
+    );
+  }
+
+  if (showAppealSubmitted) {
+    return (
+      <AppealSubmittedScreen
+        onClose={() => {
+          setShowAppealSubmitted(false);
+          setShowReportHistory(true);
+        }}
+      />
+    );
+  }
+
+  if (showReportHistory) {
+    return (
+      <ReportHistoryScreen
+        onBack={() => {
+          setShowReportHistory(false);
+          setShowPrivacyCheckup(true);
+        }}
+      />
+    );
+  }
+
+  if (showSensitiveContent) {
+    return (
+      <SensitiveContentScreen
+        onBack={() => {
+          setShowSensitiveContent(false);
+          setShowPrivacyCheckup(true);
+        }}
+        onConfirm={() => {
+          setShowSensitiveContent(false);
+          setShowPrivacyCheckup(true);
+        }}
+      />
+    );
+  }
+
+  if (showCommentControls) {
+    return (
+      <CommentControlsScreen
+        onBack={() => {
+          setShowCommentControls(false);
+          setShowPrivacyCheckup(true);
+        }}
+      />
+    );
+  }
+
+  if (showWhoCanMessageMe) {
+    return (
+      <WhoCanMessageMeScreen
+        onBack={() => {
+          setShowWhoCanMessageMe(false);
+          setShowPrivacyCheckup(true);
+        }}
+      />
+    );
+  }
+
+  if (showWhoCanMentionMe) {
+    return (
+      <WhoCanMentionMeScreen
+        onBack={() => {
+          setShowWhoCanMentionMe(false);
+          setShowPrivacyCheckup(true);
+        }}
+      />
+    );
+  }
+
+  if (showWhoCanTagMe) {
+    return (
+      <WhoCanTagMeScreen
+        onBack={() => {
+          setShowWhoCanTagMe(false);
+          setShowPrivacyCheckup(true);
+        }}
+      />
+    );
+  }
+
+  if (showPrivacyCheckup) {
+    return (
+      <PrivacyCheckupScreen
+        onBack={() => setShowPrivacyCheckup(false)}
+        onOpenSecurity={() => {
+          setShowPrivacyCheckup(false);
+          setShowLoginAlerts(true);
+        }}
+      />
+    );
+  }
+
+  if (showLoginAlerts) {
+    return (
+      <LoginAlertsScreen
+        onBack={() => {
+          setShowLoginAlerts(false);
+          setShowLoginActivity(true);
+        }}
+        onReviewAlert={() => {
+          setShowLoginAlerts(false);
+          setShowLoginActivity(true);
+        }}
+      />
+    );
+  }
+
+  if (showDeviceManagement) {
+    return (
+      <DeviceManagementScreen
+        onBack={() => {
+          setShowDeviceManagement(false);
+          setShowLoginActivity(true);
+        }}
+      />
+    );
+  }
+
+  if (showLoginActivity) {
+    return (
+      <LoginActivityScreen onBack={() => setShowLoginActivity(false)} />
+    );
+  }
+
+  if (showLiveModerationSettings) {
+    return (
+      <LiveModerationSettingsScreen
+        onBack={() => {
+          setShowLiveModerationSettings(false);
+          setShowLiveModerators(true);
+        }}
+        onSave={() => {
+          setShowLiveModerationSettings(false);
+          setShowLiveModerators(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveAnalytics) {
+    return (
+      <LiveAnalyticsScreen
+        onBack={() => {
+          setShowLiveAnalytics(false);
+          setShowLiveReplay(true);
+        }}
+        onPublishReplay={() => {
+          setShowLiveAnalytics(false);
+          setShowLiveReplay(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveReplay) {
+    return (
+      <LiveReplayScreen
+        onBack={() => {
+          setShowLiveReplay(false);
+          setShowLivePreview(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveReport) {
+    return (
+      <LiveReportScreen
+        onBack={() => {
+          setShowLiveReport(false);
+          setShowLiveComments(true);
+        }}
+        onSubmit={() => {
+          setShowLiveReport(false);
+          setShowLiveComments(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveGiftsHistory) {
+    return (
+      <LiveGiftsHistoryScreen
+        onBack={() => {
+          setShowLiveGiftsHistory(false);
+          setShowLiveGifts(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveGifts) {
+    return (
+      <LiveGiftsScreen
+        onBack={() => {
+          setShowLiveGifts(false);
+          setShowLiveComments(true);
+        }}
+        onSendGift={() => {
+          setShowLiveGifts(false);
+          setShowLiveComments(true);
+        }}
+      />
+    );
+  }
+
+  if (showAddGuest) {
+    return (
+      <AddGuestScreen
+        onBack={() => {
+          setShowAddGuest(false);
+          setShowLivePreview(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveModerators) {
+    return (
+      <LiveModeratorsScreen
+        onBack={() => {
+          setShowLiveModerators(false);
+          setShowLiveComments(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveComments) {
+    return (
+      <LiveCommentsScreen
+        onClose={() => {
+          setShowLiveComments(false);
+          setShowLivePreview(true);
+        }}
+        onOpenAudience={() => {
+          setShowLiveComments(false);
+          setShowLiveAudience(true);
+        }}
+        onOpenModerators={() => {
+          setShowLiveComments(false);
+          setShowLiveModerators(true);
+        }}
+        onOpenGifts={() => {
+          setShowLiveComments(false);
+          setShowLiveGifts(true);
+        }}
+      />
+    );
+  }
+
+  if (showLiveAudience) {
+    return (
+      <LiveAudienceScreen
+        onBack={() => {
+          setShowLiveAudience(false);
+          setShowLivePreview(true);
+        }}
+      />
+    );
+  }
+
+  if (showGoLiveSettings) {
+    return (
+      <GoLiveSettingsScreen
+        onBack={() => {
+          setShowGoLiveSettings(false);
+          setShowLivePreview(true);
+        }}
+        onSave={() => {
+          setShowGoLiveSettings(false);
+          setShowLivePreview(true);
+        }}
+      />
+    );
+  }
+
+  if (showLivePreview) {
+    return (
+      <LivePreviewScreen
+        onClose={() => setShowLivePreview(false)}
+        onGoLive={() => {
+          setShowLivePreview(false);
+          setShowLiveComments(true);
+        }}
+        onOpenSettings={() => {
+          setShowLivePreview(false);
+          setShowGoLiveSettings(true);
+        }}
+        onOpenAddGuest={() => {
+          setShowLivePreview(false);
+          setShowAddGuest(true);
+        }}
+      />
+    );
+  }
+
+  if (showEligibilityStatus) {
+    return (
+      <EligibilityStatusScreen
+        onBack={() => {
+          setShowEligibilityStatus(false);
+          setShowEarningsDashboard(true);
+        }}
+      />
+    );
+  }
+
+  if (showCampaignResults) {
+    return (
+      <CampaignResultsScreen
+        onBack={() => {
+          setShowCampaignResults(false);
+          setShowAdManager(true);
+        }}
+        onBoostAgain={() => {
+          setShowCampaignResults(false);
+          setShowBoostPost(true);
+        }}
+      />
+    );
+  }
+
+  if (showBoostPost) {
+    return (
+      <BoostPostScreen
+        onClose={() => {
+          setShowBoostPost(false);
+          setShowAdManager(true);
+        }}
+        onLaunch={() => {
+          setShowBoostPost(false);
+          setShowAdManager(true);
+        }}
+      />
+    );
+  }
+
+  if (showAdManager) {
+    return (
+      <AdManagerScreen
+        onBack={() => {
+          setShowAdManager(false);
+          setShowEarningsDashboard(true);
+        }}
+        onCreateAd={() => {
+          setShowAdManager(false);
+          setShowBoostPost(true);
+        }}
+        onSelectCampaign={() => {
+          setShowAdManager(false);
+          setShowCampaignResults(true);
+        }}
+      />
+    );
+  }
+
+  if (showPartnershipRequests) {
+    return (
+      <PartnershipRequestsScreen
+        onBack={() => {
+          setShowPartnershipRequests(false);
+          setShowBrandCollabs(true);
+        }}
+      />
+    );
+  }
+
   if (showBrandCollabs) {
     return (
       <BrandCollabsScreen
@@ -3111,6 +4207,14 @@ export default function AppNavigator() {
         onBack={() => {
           setShowSubscriptionPlans(false);
           setShowEarningsDashboard(true);
+        }}
+        onAddTier={() => {
+          setShowSubscriptionPlans(false);
+          setShowExclusiveContent(true);
+        }}
+        onOpenSubscribers={() => {
+          setShowSubscriptionPlans(false);
+          setShowSubscribers(true);
         }}
       />
     );
@@ -3194,6 +4298,14 @@ export default function AppNavigator() {
         onOpenTransactions={() => {
           setShowEarningsDashboard(false);
           setShowTransactions(true);
+        }}
+        onOpenSubscriptions={() => {
+          setShowEarningsDashboard(false);
+          setShowSubscriptionPlans(true);
+        }}
+        onOpenBrandCollabs={() => {
+          setShowEarningsDashboard(false);
+          setShowBrandCollabs(true);
         }}
         onOpenPayoutSettings={() => {
           setShowEarningsDashboard(false);
@@ -3327,6 +4439,8 @@ export default function AppNavigator() {
         onOpenReelCamera={() => setShowRecordReel(true)}
         onOpenAudio={() => setShowAudio(true)}
         onOpenReelComments={() => setShowReelComments(true)}
+        onOpenComments={() => setShowComments(true)}
+        onOpenShare={() => setShowSharePost(true)}
         onEditMedia={() => setShowEditMedia(true)}
         onTagPeople={() => setShowTagPeople(true)}
         onSaveDraft={() => setShowDraftsQueue(true)}

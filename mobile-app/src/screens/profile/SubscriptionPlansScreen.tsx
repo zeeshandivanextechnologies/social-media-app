@@ -43,6 +43,7 @@ interface SubscriptionPlansScreenProps {
   onBack?: () => void;
   onAddTier?: () => void;
   onEditTier?: () => void;
+  onOpenSubscribers?: () => void;
   onToggleTheme?: () => void;
 }
 
@@ -50,6 +51,7 @@ export default function SubscriptionPlansScreen({
   onBack,
   onAddTier,
   onEditTier,
+  onOpenSubscribers,
   onToggleTheme,
 }: SubscriptionPlansScreenProps) {
   return (
@@ -131,7 +133,9 @@ export default function SubscriptionPlansScreen({
               </View>
 
               <View style={styles.cardFooter}>
-                <Text style={styles.subCount}>{tier.subscribers}</Text>
+                <TouchableOpacity onPress={onOpenSubscribers} activeOpacity={0.7}>
+                  <Text style={styles.subCount}>{tier.subscribers}</Text>
+                </TouchableOpacity>
                 <TouchableOpacity onPress={onEditTier} activeOpacity={0.7}>
                   <Text style={styles.editText}>Edit Tier</Text>
                 </TouchableOpacity>

@@ -21,11 +21,13 @@ import { colors } from '../../theme';
 interface SecuritySessionsScreenProps {
   onBack?: () => void;
   onOpenChangePassword?: () => void;
+  onOpenTwoFactor?: () => void;
 }
 
 export default function SecuritySessionsScreen({
   onBack,
   onOpenChangePassword,
+  onOpenTwoFactor,
 }: SecuritySessionsScreenProps) {
   const [loginAlerts, setLoginAlerts] = useState(true);
   const [showOtherSession, setShowOtherSession] = useState(true);
@@ -93,6 +95,7 @@ export default function SecuritySessionsScreen({
 
           <TouchableOpacity
             style={[styles.row, styles.rowBorder]}
+            onPress={onOpenTwoFactor}
             activeOpacity={0.75}
           >
             <View style={styles.rowInfo}>

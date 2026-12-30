@@ -37,10 +37,16 @@ const SUGGESTED_CREATORS = [
 
 interface ForYouFeedScreenProps {
   onSeeAllCreators?: () => void;
+  onOpenComments?: () => void;
+  onOpenProfile?: () => void;
+  onOpenShare?: () => void;
 }
 
 export default function ForYouFeedScreen({
   onSeeAllCreators,
+  onOpenComments,
+  onOpenProfile,
+  onOpenShare,
 }: ForYouFeedScreenProps) {
   const [activeFilter, setActiveFilter] = useState('All For You');
   const [isPostHidden, setIsPostHidden] = useState(false);
@@ -136,7 +142,11 @@ export default function ForYouFeedScreen({
           </View>
 
           <View style={styles.authorHeader}>
-            <View style={styles.authorLeft}>
+            <TouchableOpacity
+              style={styles.authorLeft}
+              onPress={onOpenProfile}
+              activeOpacity={0.75}
+            >
               <View style={styles.avatar}>
                 <Image
                   source={require('../../../assets/user_02.jpg')}
@@ -148,7 +158,7 @@ export default function ForYouFeedScreen({
                 <Text style={styles.authorName}>Alex Morgan</Text>
                 <Text style={styles.authorHandle}>@alex.morgan · 2h</Text>
               </View>
-            </View>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={[
@@ -222,7 +232,11 @@ export default function ForYouFeedScreen({
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.actionButton} activeOpacity={0.7}>
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={onOpenComments}
+                activeOpacity={0.7}
+              >
                 <MessageCircle
                   color={colors.textPrimary}
                   size={21}
@@ -231,7 +245,7 @@ export default function ForYouFeedScreen({
                 <Text style={styles.actionCount}>48</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity activeOpacity={0.7}>
+              <TouchableOpacity onPress={onOpenShare} activeOpacity={0.7}>
                 <Send
                   color={colors.textPrimary}
                   size={20}

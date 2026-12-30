@@ -27,6 +27,7 @@ import {
   User,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import PostOptionsModal from '../../components/PostOptionsModal';
 
 interface PostDetailScreenProps {
   onBack?: () => void;
@@ -55,7 +56,10 @@ export default function PostDetailScreen({
   const [activeSlide, setActiveSlide] = useState(0);
   const [isLiked, setIsLiked] = useState(true);
   const [likesCount, setLikesCount] = useState(1284);
+  const [isReposted, setIsReposted] = useState(false);
+  const [repostCount, setRepostCount] = useState(19);
   const [isSaved, setIsSaved] = useState(true);
+  const [showOptions, setShowOptions] = useState(false);
   const [comment, setComment] = useState('');
   const [isCommentFocused, setIsCommentFocused] = useState(false);
 
@@ -122,7 +126,11 @@ export default function PostDetailScreen({
               </View>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.iconButton} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={() => setShowOptions(true)}
+              activeOpacity={0.7}
+            >
               <MoreHorizontal
                 color={colors.textPrimary}
                 size={20}
@@ -214,13 +222,30 @@ export default function PostDetailScreen({
                 <Text style={styles.actionCount}>64</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.actionBtn} activeOpacity={0.7}>
+              <TouchableOpacity
+                style={styles.actionBtn}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setIsReposted((prev) => {
+                    const next = !prev;
+                    setRepostCount((c) => (next ? c + 1 : c - 1));
+                    return next;
+                  });
+                }}
+              >
                 <Repeat2
-                  color={colors.textPrimary}
+                  color={isReposted ? '#166534' : colors.textPrimary}
                   size={21}
-                  strokeWidth={1.75}
+                  strokeWidth={isReposted ? 2.2 : 1.75}
                 />
-                <Text style={styles.actionCount}>19</Text>
+                <Text
+                  style={[
+                    styles.actionCount,
+                    isReposted && { color: '#166534' },
+                  ]}
+                >
+                  {repostCount}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity onPress={onSharePost} activeOpacity={0.7}>
@@ -302,6 +327,11 @@ export default function PostDetailScreen({
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+
+      <PostOptionsModal
+        visible={showOptions}
+        onClose={() => setShowOptions(false)}
+      />
     </SafeAreaView>
   );
 }
