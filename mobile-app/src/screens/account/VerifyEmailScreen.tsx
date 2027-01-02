@@ -1,14 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Contrast, Mail, MailOpen } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession, setAuthSession } from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
 interface VerifyEmailScreenProps {
   onBack?: () => void;
@@ -16,14 +21,22 @@ interface VerifyEmailScreenProps {
   onEditEmail?: () => void;
 }
 
-const CODE_DIGITS = ['4', '8', '2', '9', '', ''];
+const OTP_LENGTH = 6;
 
 export default function VerifyEmailScreen({
   onBack,
   onVerify,
   onEditEmail,
 }: VerifyEmailScreenProps) {
-  const [secondsLeft, setSecondsLeft] = useState(4 * 60 + 38); // 04:38
+  const session = getAuthSession();
+  const email = session.email || session.user?.email || '';
+
+  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [secondsLeft, setSecondsLeft] = useState(10 * 60);
+  const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const inputRefs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -39,8 +52,94 @@ export default function VerifyEmailScreen({
     return `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
+  const handleChangeDigit = (value: string, index: number) => {
+    const clean = value.replace(/[^0-9]/g, '');
+    const next = [...digits];
+    next[index] = clean.slice(-1);
+    setDigits(next);
+
+    if (clean && index < OTP_LENGTH - 1) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleKeyPress = (key: string, index: number) => {
+    if (key !== 'Backspace') return;
+    const next = [...digits];
+    if (next[index]) {
+      next[index] = '';
+      setDigits(next);
+    } else if (index > 0) {
+      next[index - 1] = '';
+      setDigits(next);
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleResend = async () => {
+    if (resending || !email) return;
+    setResending(true);
+    try {
+      await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      setDigits(['', '', '', '', '', '']);
+      setSecondsLeft(10 * 60);
+      setToastMsg('New verification code sent.');
+      inputRefs.current[0]?.focus();
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error ? err.message : 'Could not resend code.'
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    const code = digits.join('');
+    if (code.length !== OTP_LENGTH) {
+      setToastMsg('Please enter the complete 6-digit code.');
+      return;
+    }
+    if (!email) {
+      setToastMsg('Please sign in first.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: code,
+        }),
+      });
+      if (session.user) {
+        setAuthSession({
+          user: { ...session.user, email, isVerified: true },
+        });
+      }
+      onVerify?.();
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error ? err.message : 'Invalid verification code.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <AppToast
+        visible={Boolean(toastMsg)}
+        message={toastMsg}
+        onDismiss={() => setToastMsg('')}
+      />
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -67,6 +166,7 @@ export default function VerifyEmailScreen({
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Hero */}
         <View style={styles.hero}>
@@ -75,22 +175,36 @@ export default function VerifyEmailScreen({
           </View>
           <Text style={styles.title}>Check your inbox</Text>
           <Text style={styles.subtitle}>Enter the 6-digit code sent to</Text>
-          <Text style={styles.emailText}>alex.design@icloud.com</Text>
+          <Text style={styles.emailText}>{email || 'your email'}</Text>
         </View>
 
-        {/* 6-Digit OTP Boxes */}
+        {/* Editable 6-Digit OTP Boxes */}
         <View style={styles.otpRow}>
-          {CODE_DIGITS.map((digit, index) => {
+          {digits.map((digit, index) => {
             const filled = digit.length > 0;
             return (
-              <View
+              <TextInput
                 key={index}
-                style={[styles.otpBox, filled && styles.otpBoxFilled]}
-              >
-                <Text style={[styles.otpText, !filled && styles.otpDot]}>
-                  {filled ? digit : '·'}
-                </Text>
-              </View>
+                ref={(ref) => {
+                  inputRefs.current[index] = ref;
+                }}
+                value={digit}
+                onChangeText={(val) => handleChangeDigit(val, index)}
+                onKeyPress={({ nativeEvent }) =>
+                  handleKeyPress(nativeEvent.key, index)
+                }
+                keyboardType="number-pad"
+                maxLength={1}
+                placeholder="·"
+                placeholderTextColor="#8F7872"
+                textAlign="center"
+                selectTextOnFocus
+                style={[
+                  styles.otpBox,
+                  styles.otpText,
+                  filled && styles.otpBoxFilled,
+                ]}
+              />
             );
           })}
         </View>
@@ -101,10 +215,13 @@ export default function VerifyEmailScreen({
             Expires in {formatTimer(secondsLeft)}
           </Text>
           <TouchableOpacity
-            onPress={() => setSecondsLeft(5 * 60)}
+            onPress={handleResend}
+            disabled={resending}
             activeOpacity={0.7}
           >
-            <Text style={styles.resendText}>Resend Code</Text>
+            <Text style={styles.resendText}>
+              {resending ? 'Sending...' : 'Resend Code'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -124,11 +241,16 @@ export default function VerifyEmailScreen({
       {/* Footer CTA */}
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.verifyBtn}
-          onPress={onVerify}
+          style={[styles.verifyBtn, loading && { opacity: 0.7 }]}
+          onPress={handleVerify}
+          disabled={loading}
           activeOpacity={0.85}
         >
-          <Text style={styles.verifyBtnText}>Verify & Update Email</Text>
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.verifyBtnText}>Verify Email</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -146,84 +268,79 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   iconButton: {
     width: 36,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
   },
   headerTitle: {
-    fontSize: 18.5,
+    fontSize: 18,
     fontWeight: '700',
     color: colors.textPrimary,
-    letterSpacing: -0.2,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 28,
+    paddingHorizontal: 20,
+    paddingTop: 32,
     paddingBottom: 24,
   },
   hero: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 28,
   },
   mailTile: {
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#9BF3E8',
+    backgroundColor: '#E6F4F1',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   title: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '700',
     color: colors.textPrimary,
-    letterSpacing: -0.3,
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     color: colors.textSecondary,
   },
   emailText: {
-    marginTop: 2,
     fontSize: 14,
     fontWeight: '700',
     color: colors.textPrimary,
+    marginTop: 4,
   },
   otpRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 18,
   },
   otpBox: {
     flex: 1,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: '#FCF2EB',
+    height: 54,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    textAlign: 'center',
+    ...shadows.input,
   },
   otpBoxFilled: {
-    backgroundColor: '#FFFFFF',
     borderColor: colors.primary,
     borderWidth: 1.5,
   },
@@ -232,50 +349,44 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textPrimary,
   },
-  otpDot: {
-    color: colors.textSecondary,
-    fontSize: 24,
-  },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 22,
+    marginBottom: 24,
   },
   timerText: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textSecondary,
     fontWeight: '500',
-    fontVariant: ['tabular-nums'],
   },
   resendText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.primary,
   },
   wrongEmailCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FCF2EB',
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 12,
   },
   wrongInfo: {
     flex: 1,
   },
   wrongTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: colors.textPrimary,
   },
   wrongSub: {
-    marginTop: 2,
     fontSize: 12,
     color: colors.textSecondary,
+    marginTop: 2,
   },
   editText: {
     fontSize: 13,
@@ -283,20 +394,19 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   footer: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 14,
-    backgroundColor: colors.background,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    backgroundColor: colors.background,
   },
   verifyBtn: {
     height: 48,
-    borderRadius: 999,
+    borderRadius: 24,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.button,
   },
   verifyBtnText: {
     fontSize: 15,

@@ -11,12 +11,14 @@ import { colors } from '../theme';
 
 interface LogoutConfirmationModalProps {
   visible: boolean;
+  handle?: string;
   onCancel: () => void;
   onConfirm: (rememberLogin: boolean) => void;
 }
 
 export default function LogoutConfirmationModal({
   visible,
+  handle,
   onCancel,
   onConfirm,
 }: LogoutConfirmationModalProps) {
@@ -37,8 +39,9 @@ export default function LogoutConfirmationModal({
 
           <Text style={styles.title}>Log Out of Kanso?</Text>
           <Text style={styles.subtitle}>
-            You are signed in as @alex.rivera. Your drafts and saved posts will
-            stay safe.
+            {handle
+              ? `You are signed in as ${handle}. Your drafts and saved posts will stay safe.`
+              : 'Your drafts and saved posts will stay safe.'}
           </Text>
 
           <TouchableOpacity

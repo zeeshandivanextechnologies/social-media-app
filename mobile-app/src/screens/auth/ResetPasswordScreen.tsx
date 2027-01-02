@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,6 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Eye, EyeOff, Lock, Moon } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import AppToast from '../../components/AppToast';
 
 interface ResetPasswordScreenProps {
   email?: string;
@@ -33,11 +36,12 @@ export default function ResetPasswordScreen({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const [focusedField, setFocusedField] = useState<
     'newPassword' | 'confirmPassword' | null
   >(null);
 
-  const handleUpdate = () => {
+  const handleUpdate = async () => {
     if (newPassword.length < 8) {
       setError('Password must be at least 8 characters long.');
       return;
@@ -46,12 +50,39 @@ export default function ResetPasswordScreen({
       setError('Passwords do not match. Please try again.');
       return;
     }
+    if (!email) {
+      onUpdatePassword?.();
+      return;
+    }
+
     setError('');
-    onUpdatePassword?.();
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          newPassword,
+        }),
+      });
+      onUpdatePassword?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not update password.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      <AppToast
+        visible={Boolean(error)}
+        message={error}
+        type="error"
+        onDismiss={() => setError('')}
+      />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -172,11 +203,16 @@ export default function ResetPasswordScreen({
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
             <TouchableOpacity
-              style={styles.updateButton}
+              style={[styles.updateButton, loading && { opacity: 0.7 }]}
               onPress={handleUpdate}
+              disabled={loading}
               activeOpacity={0.85}
             >
-              <Text style={styles.updateText}>Update password</Text>
+              {loading ? (
+                <ActivityIndicator color={colors.buttonText} size="small" />
+              ) : (
+                <Text style={styles.updateText}>Update password</Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>

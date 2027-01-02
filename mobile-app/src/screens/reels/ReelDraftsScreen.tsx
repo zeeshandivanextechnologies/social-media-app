@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,39 +11,37 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast, Info } from 'lucide-react-native';
+import { ArrowLeft, Check, Contrast, Film, Info, Trash2 } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
-const DRAFTS = [
-  {
-    id: '1',
-    title: 'Morning Run',
-    time: '2h ago',
-    duration: '0:24',
-    image: require('../../../assets/feed_01.png'),
-  },
-  {
-    id: '2',
-    title: 'Kyoto Walk',
-    time: 'Yesterday',
-    duration: '0:15',
-    image: require('../../../assets/feed_02.png'),
-  },
-  {
-    id: '3',
-    title: 'Pour Over',
-    time: 'Dec 22',
-    duration: '0:38',
-    image: require('../../../assets/onboarding_03.png'),
-  },
-  {
-    id: '4',
-    title: 'Studio Tour',
-    time: 'Dec 18',
-    duration: '0:12',
-    image: require('../../../assets/feed_01.png'),
-  },
-];
+interface DraftPost {
+  id: string;
+  imageUrl: string;
+  caption: string | null;
+  createdAt: string;
+}
+
+function formatTimeAgo(iso: string): string {
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm') ||
+    lower.startsWith('file://')
+  );
+}
 
 interface ReelDraftsScreenProps {
   onBack?: () => void;
@@ -51,6 +52,59 @@ export default function ReelDraftsScreen({
   onBack,
   onOpenDraft,
 }: ReelDraftsScreenProps) {
+  const [drafts, setDrafts] = useState<DraftPost[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deleting, setDeleting] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleDeleteSelected = async () => {
+    if (selectedIds.length === 0 || deleting) return;
+    setDeleting(true);
+    try {
+      await Promise.all(
+        selectedIds.map((id) =>
+          apiRequest(`/api/posts/${id}`, { method: 'DELETE' })
+        )
+      );
+      setDrafts((prev) => prev.filter((d) => !selectedIds.includes(d.id)));
+      setSelectedIds([]);
+      setSelectMode(false);
+    } catch {
+      // Keep current list on error
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const loadDrafts = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const email = getAuthSession().email || getAuthSession().user?.email || '';
+      const q = email ? `&email=${encodeURIComponent(email)}` : '';
+      const res = await apiRequest<{ posts: DraftPost[] }>(
+        `/api/posts?type=draft${q}`
+      );
+      setDrafts(res.data?.posts || []);
+    } catch {
+      // Keep current state
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDrafts();
+  }, [loadDrafts]);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* Header */}
@@ -74,8 +128,16 @@ export default function ReelDraftsScreen({
           >
             <Contrast color={colors.textPrimary} size={20} strokeWidth={1.85} />
           </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.7}>
-            <Text style={styles.selectText}>Select</Text>
+          <TouchableOpacity
+            onPress={() => {
+              setSelectMode((prev) => !prev);
+              setSelectedIds([]);
+            }}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.selectText}>
+              {selectMode ? 'Cancel' : 'Select'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -84,6 +146,13 @@ export default function ReelDraftsScreen({
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadDrafts(true)}
+            tintColor={colors.primary}
+          />
+        }
       >
         {/* Info Banner */}
         <View style={styles.infoBanner}>
@@ -94,46 +163,156 @@ export default function ReelDraftsScreen({
             style={styles.infoIcon}
           />
           <Text style={styles.infoText}>
-            Drafts are stored locally on this device. Uninstalling Kanso will
-            remove unsaved drafts.
+            Drafts are saved safely in your Kanso account so you can edit and
+            publish them anytime.
           </Text>
         </View>
 
         {/* Section Header */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionLabel}>SAVED DRAFTS</Text>
-          <Text style={styles.countText}>{DRAFTS.length} drafts</Text>
+          <Text style={styles.countText}>
+            {drafts.length} {drafts.length === 1 ? 'draft' : 'drafts'}
+          </Text>
         </View>
 
         {/* 3-Column Portrait Grid */}
-        <View style={styles.grid}>
-          {DRAFTS.map((draft) => (
-            <TouchableOpacity
-              key={draft.id}
-              style={styles.gridItem}
-              onPress={onOpenDraft}
-              activeOpacity={0.85}
-            >
-              <Image
-                source={draft.image}
-                style={styles.gridImage}
-                resizeMode="cover"
-              />
-              <View style={styles.durationBadge}>
-                <Text style={styles.durationText}>{draft.duration}</Text>
-              </View>
-              <View style={styles.bottomOverlay}>
-                <Text style={styles.draftTitle} numberOfLines={1}>
-                  {draft.title}
-                </Text>
-                <Text style={styles.draftTime} numberOfLines={1}>
-                  {draft.time}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
+        {loading ? (
+          <View style={{ paddingVertical: 48, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : drafts.length === 0 ? (
+          <View style={{ paddingVertical: 48, alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>
+              No saved drafts
+            </Text>
+            <Text style={{ fontSize: 13, color: colors.textSecondary }}>
+              Save a reel or post as draft to see it here.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.grid}>
+            {drafts.map((draft) => {
+              const isVid = isVideoUri(draft.imageUrl);
+              const isSelected = selectedIds.includes(draft.id);
+              return (
+                <TouchableOpacity
+                  key={draft.id}
+                  style={[
+                    styles.gridItem,
+                    isSelected && {
+                      borderWidth: 2,
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                  onPress={() =>
+                    selectMode ? toggleSelect(draft.id) : onOpenDraft?.()
+                  }
+                  activeOpacity={0.85}
+                >
+                  {isVid ? (
+                    Platform.OS === 'web' ? (
+                      React.createElement('video', {
+                        src: draft.imageUrl,
+                        muted: true,
+                        playsInline: true,
+                        style: {
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          backgroundColor: '#1F1B17',
+                        },
+                      })
+                    ) : (
+                      <View
+                        style={{
+                          flex: 1,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: '#1F1B17',
+                        }}
+                      >
+                        <Film color="#FFFFFF" size={24} strokeWidth={1.8} />
+                      </View>
+                    )
+                  ) : (
+                    <Image
+                      source={{ uri: draft.imageUrl }}
+                      style={styles.gridImage}
+                      resizeMode="cover"
+                    />
+                  )}
+                  {selectMode ? (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        backgroundColor: isSelected
+                          ? colors.primary
+                          : 'rgba(0,0,0,0.45)',
+                        borderWidth: 1.5,
+                        borderColor: '#FFFFFF',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {isSelected ? (
+                        <Check color="#FFFFFF" size={13} strokeWidth={2.5} />
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <View style={styles.bottomOverlay}>
+                    <Text style={styles.draftTitle} numberOfLines={1}>
+                      {draft.caption || 'Untitled draft'}
+                    </Text>
+                    <Text style={styles.draftTime} numberOfLines={1}>
+                      {formatTimeAgo(draft.createdAt)}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
+
+      {selectMode && selectedIds.length > 0 ? (
+        <View
+          style={{
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+            backgroundColor: colors.background,
+          }}
+        >
+          <TouchableOpacity
+            onPress={handleDeleteSelected}
+            disabled={deleting}
+            activeOpacity={0.85}
+            style={{
+              height: 46,
+              borderRadius: 10,
+              backgroundColor: '#B91C1C',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            <Trash2 color="#FFFFFF" size={17} strokeWidth={2} />
+            <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+              {deleting
+                ? 'Deleting...'
+                : `Delete Selected (${selectedIds.length})`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }

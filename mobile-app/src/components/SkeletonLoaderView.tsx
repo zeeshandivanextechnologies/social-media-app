@@ -14,14 +14,7 @@ const SHIMMER = '#EAE0DA';
 
 export default function SkeletonLoaderView() {
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+    <View style={styles.content}>
         {/* Refresh Banner */}
         <View style={styles.syncBanner}>
           <View style={styles.syncLeft}>
@@ -75,8 +68,7 @@ export default function SkeletonLoaderView() {
           </View>
           <View style={styles.buttonPill} />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -22,6 +23,9 @@ import {
   Smartphone,
 } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { setAuthSession, SessionUser } from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
 interface LoginScreenProps {
   onBack?: () => void;
@@ -43,12 +47,147 @@ export default function LoginScreen({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState('');
   const [focusedField, setFocusedField] = useState<
     'identifier' | 'password' | null
   >(null);
 
+  const handleGoogleSignIn = async () => {
+    const clientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      setError('Add EXPO_PUBLIC_GOOGLE_CLIENT_ID in mobile-app/.env to enable Google Sign-In.');
+      return;
+    }
+
+    setError('');
+    setGoogleLoading(true);
+    try {
+      const redirectUri =
+        Platform.OS === 'web'
+          ? window.location.origin
+          : 'https://auth.expo.io';
+      const nonce = Math.random().toString(36).substring(2);
+      const authUrl =
+        `https://accounts.google.com/o/oauth2/v2/auth` +
+        `?client_id=${encodeURIComponent(clientId)}` +
+        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+        `&response_type=id_token` +
+        `&scope=${encodeURIComponent('openid profile email')}` +
+        `&nonce=${nonce}`;
+
+      if (Platform.OS === 'web') {
+        const popup = window.open(authUrl, 'google-signin', 'width=500,height=600');
+        if (!popup) {
+          setError('Popup blocked. Please allow popups for Google Sign-In.');
+          return;
+        }
+        const timer = setInterval(async () => {
+          try {
+            if (popup.closed) {
+              clearInterval(timer);
+              setGoogleLoading(false);
+              return;
+            }
+            const hash = popup.location.hash;
+            if (hash && hash.includes('id_token=')) {
+              clearInterval(timer);
+              const params = new URLSearchParams(hash.replace(/^#/, ''));
+              const idToken = params.get('id_token');
+              popup.close();
+              if (!idToken) {
+                setError('Google did not return an ID token.');
+                setGoogleLoading(false);
+                return;
+              }
+              const res = await apiRequest<{
+                accessToken: string;
+                refreshToken: string;
+                user: SessionUser;
+              }>('/api/auth/google', {
+                method: 'POST',
+                body: JSON.stringify({ idToken }),
+              });
+              if (res.data) {
+                setAuthSession({
+                  accessToken: res.data.accessToken,
+                  refreshToken: res.data.refreshToken,
+                  email: res.data.user.email,
+                  user: res.data.user,
+                });
+              }
+              setGoogleLoading(false);
+              onSignIn?.();
+            }
+          } catch {
+            // Cross-origin until Google redirects back to our origin
+          }
+        }, 400);
+        return;
+      }
+
+      setError('Use Web or add expo-auth-session redirect for native Google Sign-In.');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Google Sign-In failed.'
+      );
+    } finally {
+      if (Platform.OS !== 'web') setGoogleLoading(false);
+    }
+  };
+
+  const handleLogin = async () => {
+    const cleanId = identifier.trim();
+    if (!cleanId) {
+      setError('Please enter your email or username.');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      const res = await apiRequest<{
+        accessToken: string;
+        refreshToken: string;
+        user: SessionUser;
+      }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: cleanId.toLowerCase(),
+          password,
+        }),
+      });
+      if (res.data) {
+        setAuthSession({
+          accessToken: res.data.accessToken,
+          refreshToken: res.data.refreshToken,
+          email: res.data.user.email,
+          user: res.data.user,
+        });
+      }
+      onSignIn?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Sign in failed. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
+      <AppToast
+        visible={Boolean(error)}
+        message={error}
+        type="error"
+        onDismiss={() => setError('')}
+      />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -163,11 +302,16 @@ export default function LoginScreen({
 
             {/* Primary Sign in Button */}
             <TouchableOpacity
-              style={styles.signInButton}
-              onPress={onSignIn}
+              style={[styles.signInButton, loading && { opacity: 0.7 }]}
+              onPress={handleLogin}
+              disabled={loading}
               activeOpacity={0.85}
             >
-              <Text style={styles.signInText}>Sign in</Text>
+              {loading ? (
+                <ActivityIndicator color={colors.buttonText} size="small" />
+              ) : (
+                <Text style={styles.signInText}>Sign in</Text>
+              )}
             </TouchableOpacity>
           </View>
 
@@ -182,7 +326,7 @@ export default function LoginScreen({
           <View style={styles.socialRow}>
             <TouchableOpacity
               style={styles.socialButton}
-              onPress={onSignIn}
+              onPress={() => setError('Apple Sign-In is coming soon.')}
               activeOpacity={0.8}
             >
               <Smartphone color={colors.textPrimary} size={16} strokeWidth={1.75} />
@@ -190,12 +334,19 @@ export default function LoginScreen({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.socialButton}
-              onPress={onSignIn}
+              style={[styles.socialButton, googleLoading && { opacity: 0.7 }]}
+              onPress={handleGoogleSignIn}
+              disabled={googleLoading}
               activeOpacity={0.8}
             >
-              <Globe color={colors.textPrimary} size={16} strokeWidth={1.75} />
-              <Text style={styles.socialText}>Google</Text>
+              {googleLoading ? (
+                <ActivityIndicator color={colors.textPrimary} size="small" />
+              ) : (
+                <>
+                  <Globe color={colors.textPrimary} size={16} strokeWidth={1.75} />
+                  <Text style={styles.socialText}>Google</Text>
+                </>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -208,9 +359,6 @@ export default function LoginScreen({
               <Text style={styles.footerLink}>Create account</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={onBrowseAsGuest} activeOpacity={0.7}>
-            <Text style={styles.guestText}>Browse as guest</Text>
-          </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -282,7 +430,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   fieldGroup: {
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   labelRow: {
     flexDirection: 'row',

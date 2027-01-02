@@ -1,22 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Modal,
+  Platform,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import {
   Contrast,
   Download,
   Link,
-  QrCode,
   ScanLine,
   Share2,
+  User,
   X,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
 interface ShareQrProfileScreenProps {
   onClose?: () => void;
@@ -37,13 +45,135 @@ export default function ShareQrProfileScreen({
 }: ShareQrProfileScreenProps) {
   const [themeIndex, setThemeIndex] = useState(0);
   const currentTheme = THEMES[themeIndex];
+  const session = getAuthSession();
+  const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
+  const [handle, setHandle] = useState(session.user?.username || '');
+  const [profileUrl, setProfileUrl] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    session.user?.avatarUrl || null
+  );
+  const [loading, setLoading] = useState(true);
+  const [toastMsg, setToastMsg] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanned, setScanned] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+
+  const handleOpenScanner = async () => {
+    if (Platform.OS === 'web') {
+      setToastMsg('QR scanner works on Expo Go mobile app.');
+      return;
+    }
+
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        setToastMsg('Camera permission is required to scan QR codes.');
+        return;
+      }
+    }
+
+    setScanned(false);
+    setScannerOpen(true);
+    onScanQr?.();
+  };
+
+  const handleBarcodeScanned = ({ data }: { data: string }) => {
+    if (scanned) return;
+    setScanned(true);
+    setScannerOpen(false);
+    const cleaned = data.replace(/^https?:\/\/kanso\.app\//, '@');
+    setToastMsg(`Scanned: ${cleaned}`);
+  };
+
+  useEffect(() => {
+    const email = session.email || session.user?.email;
+    if (!email) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    apiRequest<{
+      handle: string;
+      profileUrl: string;
+      qrCodeUrl: string;
+      user: { avatarUrl?: string | null };
+    }>(
+      `/api/auth/profile-qr?email=${encodeURIComponent(email)}&color=${encodeURIComponent(currentTheme.accent)}`
+    )
+      .then((res) => {
+        if (res.data) {
+          setQrCodeUrl(res.data.qrCodeUrl);
+          setHandle(res.data.handle);
+          setProfileUrl(res.data.profileUrl);
+          if (res.data.user?.avatarUrl !== undefined) {
+            setAvatarUrl(res.data.user.avatarUrl);
+          }
+        }
+      })
+      .catch(() => setToastMsg('Could not load QR code.'))
+      .finally(() => setLoading(false));
+  }, [currentTheme.accent, session.email, session.user?.email]);
 
   const cycleTheme = () => {
     setThemeIndex((prev) => (prev + 1) % THEMES.length);
   };
 
+  const handleShare = async () => {
+    if (!profileUrl) return;
+    try {
+      await Share.share({
+        message: `Connect with me on Kanso: ${profileUrl}`,
+        url: profileUrl,
+      });
+    } catch {
+      // cancelled
+    }
+  };
+
+  const handleCopyLink = () => {
+    if (!profileUrl) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(profileUrl).catch(() => {});
+    }
+    setToastMsg('Profile link copied!');
+  };
+
+  const handleSaveQr = async () => {
+    if (!qrCodeUrl) {
+      setToastMsg('QR code is still loading.');
+      return;
+    }
+
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const link = document.createElement('a');
+      link.href = qrCodeUrl;
+      link.download = `kanso-qr-${handle || 'profile'}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setToastMsg('QR code saved!');
+      return;
+    }
+
+    try {
+      await Share.share({
+        message: `My Kanso QR: ${profileUrl}`,
+        url: qrCodeUrl,
+      });
+      setToastMsg('QR code shared to save!');
+    } catch {
+      // cancelled
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <AppToast
+        visible={Boolean(toastMsg)}
+        message={toastMsg}
+        onDismiss={() => setToastMsg('')}
+      />
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
@@ -78,13 +208,19 @@ export default function ShareQrProfileScreen({
         {/* QR Card */}
         <View style={styles.qrCard}>
           <View
-            style={[styles.avatarRing, { borderColor: currentTheme.accent }]}
+            style={[styles.avatarRing, { borderColor: currentTheme.accent, alignItems: 'center', justifyContent: 'center' }]}
           >
-            <Image
-              source={require('../../../assets/user_01.jpg')}
-              style={styles.avatarImage}
-              resizeMode="cover"
-            />
+            {avatarUrl && !avatarUrl.startsWith('blob:') ? (
+              <Image
+                source={{ uri: avatarUrl }}
+                style={styles.avatarImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.avatarImage, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }]}>
+                <User color={colors.textSecondary} size={28} strokeWidth={1.75} />
+              </View>
+            )}
           </View>
 
           <View
@@ -93,32 +229,52 @@ export default function ShareQrProfileScreen({
               { backgroundColor: currentTheme.cardBg },
             ]}
           >
-            <QrCode
-              color={currentTheme.accent}
-              size={104}
-              strokeWidth={1.8}
-            />
+            {loading || !qrCodeUrl ? (
+              <ActivityIndicator color={currentTheme.accent} size="large" />
+            ) : (
+              <Image
+                source={{ uri: qrCodeUrl }}
+                style={{ width: 148, height: 148 }}
+                resizeMode="contain"
+              />
+            )}
           </View>
 
           <View style={styles.handleGroup}>
-            <Text style={styles.handleText}>@alex.morgan</Text>
-            <Text style={styles.urlText}>kanso.app/alexmorgan</Text>
+            <Text style={styles.handleText}>
+              {handle ? `@${handle}` : 'Kanso User'}
+            </Text>
+            <Text style={styles.urlText}>
+              {profileUrl ? profileUrl.replace(/^https?:\/\//, '') : ''}
+            </Text>
           </View>
         </View>
 
         {/* Action Tiles */}
         <View style={styles.actionsRow}>
-          <TouchableOpacity style={styles.actionTile} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.actionTile}
+            onPress={handleShare}
+            activeOpacity={0.8}
+          >
             <Share2 color={colors.textPrimary} size={18} strokeWidth={1.75} />
             <Text style={styles.actionText}>Share</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.actionTile} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.actionTile}
+            onPress={handleCopyLink}
+            activeOpacity={0.8}
+          >
             <Link color={colors.textPrimary} size={18} strokeWidth={1.75} />
             <Text style={styles.actionText}>Copy Link</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.actionTile} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.actionTile}
+            onPress={handleSaveQr}
+            activeOpacity={0.8}
+          >
             <Download color={colors.textPrimary} size={18} strokeWidth={1.75} />
             <Text style={styles.actionText}>Save</Text>
           </TouchableOpacity>
@@ -129,13 +285,87 @@ export default function ShareQrProfileScreen({
       <View style={styles.footer}>
         <TouchableOpacity
           style={styles.scanButton}
-          onPress={onScanQr}
+          onPress={handleOpenScanner}
           activeOpacity={0.85}
         >
           <ScanLine color={colors.buttonText} size={18} strokeWidth={2} />
           <Text style={styles.scanText}>Scan QR Code</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Real Camera QR Scanner Modal */}
+      <Modal
+        visible={scannerOpen}
+        animationType="slide"
+        onRequestClose={() => setScannerOpen(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: '#000000' }}>
+          <CameraView
+            style={{ flex: 1 }}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
+          />
+          <SafeAreaView
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              paddingHorizontal: spacing.md,
+              paddingTop: spacing.sm,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <TouchableOpacity
+              onPress={() => setScannerOpen(false)}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                backgroundColor: 'rgba(0,0,0,0.55)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <X color="#FFFFFF" size={22} />
+            </TouchableOpacity>
+            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '600' }}>
+              Scan Kanso QR
+            </Text>
+            <View style={{ width: 40 }} />
+          </SafeAreaView>
+
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <View
+              style={{
+                width: 240,
+                height: 240,
+                borderRadius: 24,
+                borderWidth: 3,
+                borderColor: '#FFFFFF',
+                backgroundColor: 'transparent',
+              }}
+            />
+            <Text style={{ color: '#FFFFFF', marginTop: 18, fontSize: 13, opacity: 0.9 }}>
+              Align the QR code inside the frame
+            </Text>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

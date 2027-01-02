@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
+  Share as RNShare,
   StyleSheet,
   Text,
   TextInput,
@@ -18,44 +21,39 @@ import {
   Repeat2,
   Search,
   Share,
+  User,
   X,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 import RepostModal from '../../components/RepostModal';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface SharePostScreenProps {
+  postId?: string;
   onClose?: () => void;
   onSend?: (recipient: string) => void;
   onAddToStory?: () => void;
   onToggleTheme?: () => void;
 }
 
-const RECIPIENTS = [
-  {
-    id: 'sophia',
-    name: 'Sophia',
-    avatar: require('../../../assets/user_04.jpg'),
-    initials: null,
-  },
-  {
-    id: 'daniel',
-    name: 'Daniel',
-    avatar: require('../../../assets/user_03.jpg'),
-    initials: null,
-  },
-  {
-    id: 'alex',
-    name: 'Alex',
-    avatar: require('../../../assets/user_01.jpg'),
-    initials: null,
-  },
-  {
-    id: 'kyoto',
-    name: 'Kyoto Crew',
-    avatar: null,
-    initials: 'KC',
-  },
-];
+interface RecipientUser {
+  id: string;
+  fullName: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
+
+interface PostPreview {
+  id: string;
+  imageUrl: string;
+  caption: string | null;
+  author: {
+    fullName: string;
+    username: string | null;
+  } | null;
+}
 
 const MORE_OPTIONS = [
   { id: 'copy', label: 'Copy Link', Icon: Link },
@@ -65,6 +63,7 @@ const MORE_OPTIONS = [
 ];
 
 export default function SharePostScreen({
+  postId,
   onClose,
   onSend,
   onAddToStory,
@@ -72,15 +71,124 @@ export default function SharePostScreen({
 }: SharePostScreenProps) {
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [selectedId, setSelectedId] = useState('sophia');
+  const [recipients, setRecipients] = useState<RecipientUser[]>([]);
+  const [previewPost, setPreviewPost] = useState<PostPreview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showRepostModal, setShowRepostModal] = useState(false);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
+
+  const showToast = (message: string, type: ToastType = 'info') => {
+    setToast({ visible: true, message, type });
+  };
+
+  useEffect(() => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    const q = email ? `?email=${encodeURIComponent(email)}` : '';
+    Promise.all([
+      apiRequest<{ creators: RecipientUser[] }>(
+        `/api/auth/suggested-creators${q}`
+      ).catch(() => null),
+      apiRequest<{ posts: PostPreview[] }>(`/api/posts${q}`).catch(() => null),
+    ])
+      .then(([usersRes, postsRes]) => {
+        const list = usersRes?.data?.creators || [];
+        setRecipients(list);
+        if (list.length > 0) setSelectedId(list[0].id);
+
+        const allPosts = postsRes?.data?.posts || [];
+        const matched = postId
+          ? allPosts.find((p) => p.id === postId) || allPosts[0]
+          : allPosts[0];
+        if (matched) setPreviewPost(matched);
+      })
+      .finally(() => setLoading(false));
+  }, [postId]);
 
   const selectedRecipient =
-    RECIPIENTS.find((r) => r.id === selectedId) ?? RECIPIENTS[0];
+    recipients.find((r) => r.id === selectedId) ?? recipients[0] ?? null;
 
-  const filtered = RECIPIENTS.filter((r) =>
-    r.name.toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered = recipients.filter((r) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.fullName.toLowerCase().includes(q) ||
+      (r.username || '').toLowerCase().includes(q)
+    );
+  });
+
+  const shareUrl = previewPost
+    ? `https://kanso.app/post/${previewPost.id}`
+    : 'https://kanso.app';
+
+  const handleCopyLink = async () => {
+    try {
+      if (
+        Platform.OS === 'web' &&
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard
+      ) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      showToast('Post link copied!', 'success');
+    } catch {
+      showToast('Could not copy link.', 'error');
+    }
+  };
+
+  const handleNativeShare = async () => {
+    try {
+      await RNShare.share({
+        message: previewPost?.caption
+          ? `${previewPost.caption} — ${shareUrl}`
+          : shareUrl,
+        url: shareUrl,
+      });
+    } catch {
+      handleCopyLink();
+    }
+  };
+
+  const handleMorePress = (id: string) => {
+    if (id === 'copy') handleCopyLink();
+    else if (id === 'story') onAddToStory?.();
+    else if (id === 'share') handleNativeShare();
+    else if (id === 'embed') {
+      if (
+        Platform.OS === 'web' &&
+        typeof navigator !== 'undefined' &&
+        navigator.clipboard
+      ) {
+        navigator.clipboard
+          .writeText(`<iframe src="${shareUrl}/embed"></iframe>`)
+          .catch(() => {});
+      }
+      showToast('Embed code copied!', 'success');
+    }
+  };
+
+  const validPreviewImg = (() => {
+    let raw = previewPost?.imageUrl;
+    if (!raw) return null;
+    if (raw.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as {
+          remix?: boolean;
+          mediaUri?: string;
+          coverUri?: string;
+        };
+        if (parsed.coverUri) raw = parsed.coverUri;
+        else if (parsed.mediaUri) raw = parsed.mediaUri;
+      } catch {
+        // ignore
+      }
+    }
+    return raw && !raw.startsWith('blob:') ? raw : null;
+  })();
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -113,20 +221,72 @@ export default function SharePostScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Post Preview Card */}
-        <View style={styles.previewCard}>
-          <Image
-            source={require('../../../assets/onboarding_01.png')}
-            style={styles.previewThumb}
-            resizeMode="cover"
-          />
-          <View style={styles.previewTextGroup}>
-            <Text style={styles.previewAuthor}>Olivia Martin · @olivia.m</Text>
-            <Text style={styles.previewCaption} numberOfLines={1}>
-              Early mist over Higashiyama stone steps...
-            </Text>
+        {/* Dynamic Post Preview Card */}
+        {previewPost ? (
+          <View style={styles.previewCard}>
+            {validPreviewImg &&
+            (validPreviewImg.toLowerCase().startsWith('data:video/') ||
+              validPreviewImg.toLowerCase().endsWith('.mp4') ||
+              validPreviewImg.toLowerCase().endsWith('.mov') ||
+              validPreviewImg.toLowerCase().endsWith('.webm')) ? (
+              Platform.OS === 'web' ? (
+                React.createElement('video', {
+                  src: validPreviewImg,
+                  muted: true,
+                  playsInline: true,
+                  style: {
+                    width: 48,
+                    height: 48,
+                    borderRadius: 8,
+                    objectFit: 'cover',
+                    backgroundColor: '#1F1B17',
+                  },
+                })
+              ) : (
+                <View
+                  style={[
+                    styles.previewThumb,
+                    {
+                      backgroundColor: '#1F1B17',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
+                >
+                  <Share color="#FFFFFF" size={18} />
+                </View>
+              )
+            ) : validPreviewImg ? (
+              <Image
+                source={{ uri: validPreviewImg }}
+                style={styles.previewThumb}
+                resizeMode="cover"
+              />
+            ) : (
+              <View
+                style={[
+                  styles.previewThumb,
+                  {
+                    backgroundColor: '#F6ECE6',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                ]}
+              >
+                <Share color={colors.textSecondary} size={18} />
+              </View>
+            )}
+            <View style={styles.previewTextGroup}>
+              <Text style={styles.previewAuthor}>
+                {previewPost.author?.fullName || 'Kanso User'} · @
+                {previewPost.author?.username || 'user'}
+              </Text>
+              <Text style={styles.previewCaption} numberOfLines={1}>
+                {previewPost.caption || 'Shared post on Kanso'}
+              </Text>
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {/* Repost & Quote Post Cards */}
         <View style={styles.dualRow}>
@@ -144,7 +304,8 @@ export default function SharePostScreen({
             visible={showRepostModal}
             onRepostNow={() => {
               setShowRepostModal(false);
-              onClose?.();
+              showToast('Reposted to your followers!', 'success');
+              setTimeout(() => onClose?.(), 500);
             }}
             onQuote={() => {
               setShowRepostModal(false);
@@ -153,7 +314,11 @@ export default function SharePostScreen({
             onCancel={() => setShowRepostModal(false)}
           />
 
-          <TouchableOpacity style={styles.dualCard} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.dualCard}
+            onPress={handleNativeShare}
+            activeOpacity={0.8}
+          >
             <Quote color="#006A61" size={22} strokeWidth={2} />
             <Text style={styles.dualTitle}>Quote Post</Text>
             <Text style={styles.dualSubtitle}>Add your thoughts</Text>
@@ -175,62 +340,100 @@ export default function SharePostScreen({
               style={styles.searchInput}
               value={query}
               onChangeText={setQuery}
-              placeholder="Search people or groups..."
+              placeholder="Search people..."
               placeholderTextColor="#6B7280"
               onFocus={() => setIsSearchFocused(true)}
               onBlur={() => setIsSearchFocused(false)}
             />
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.recipientsRow}
-          >
-            {filtered.map((item) => {
-              const isSelected = item.id === selectedId;
-              return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.recipientItem}
-                  onPress={() => setSelectedId(item.id)}
-                  activeOpacity={0.8}
-                >
-                  <View
-                    style={[
-                      styles.recipientRing,
-                      isSelected && styles.recipientRingActive,
-                    ]}
+          {loading ? (
+            <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+              <ActivityIndicator color={colors.primary} size="small" />
+            </View>
+          ) : filtered.length === 0 ? (
+            <Text
+              style={{
+                fontSize: 13,
+                color: colors.textSecondary,
+                paddingVertical: 12,
+                textAlign: 'center',
+              }}
+            >
+              No users found
+            </Text>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.recipientsRow}
+            >
+              {filtered.map((item) => {
+                const isSelected = item.id === selectedId;
+                const avatarUri =
+                  item.avatarUrl && !item.avatarUrl.startsWith('blob:')
+                    ? item.avatarUrl
+                    : null;
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={styles.recipientItem}
+                    onPress={() => setSelectedId(item.id)}
+                    activeOpacity={0.8}
                   >
-                    {item.avatar ? (
-                      <Image
-                        source={item.avatar}
-                        style={styles.recipientAvatar}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View style={styles.groupBadge}>
-                        <Text style={styles.groupInitials}>
-                          {item.initials}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={styles.recipientName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                    <View
+                      style={[
+                        styles.recipientRing,
+                        isSelected && styles.recipientRingActive,
+                      ]}
+                    >
+                      {avatarUri ? (
+                        <Image
+                          source={{ uri: avatarUri }}
+                          style={styles.recipientAvatar}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.groupBadge,
+                            { backgroundColor: '#F6ECE6' },
+                          ]}
+                        >
+                          <User
+                            color={colors.textSecondary}
+                            size={20}
+                            strokeWidth={1.8}
+                          />
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.recipientName} numberOfLines={1}>
+                      {item.fullName.split(' ')[0]}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
 
           <TouchableOpacity
-            style={styles.sendButton}
-            onPress={() => onSend?.(selectedRecipient.name)}
+            style={[
+              styles.sendButton,
+              !selectedRecipient && { opacity: 0.45 },
+            ]}
+            disabled={!selectedRecipient}
+            onPress={() => {
+              if (!selectedRecipient) return;
+              showToast(`Sent to ${selectedRecipient.fullName}!`, 'success');
+              onSend?.(selectedRecipient.fullName);
+            }}
             activeOpacity={0.85}
           >
             <Text style={styles.sendButtonText}>
-              Send to {selectedRecipient.name}
+              {selectedRecipient
+                ? `Send to ${selectedRecipient.fullName.split(' ')[0]}`
+                : 'Select a recipient'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -243,7 +446,7 @@ export default function SharePostScreen({
               <TouchableOpacity
                 key={id}
                 style={styles.moreItem}
-                onPress={id === 'story' ? onAddToStory : undefined}
+                onPress={() => handleMorePress(id)}
                 activeOpacity={0.75}
               >
                 <View style={styles.moreCircle}>
@@ -259,6 +462,13 @@ export default function SharePostScreen({
           </View>
         </View>
       </ScrollView>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

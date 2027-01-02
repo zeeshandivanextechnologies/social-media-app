@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Bell, Camera, Check, Mic } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
 
 interface AppPermissionsScreenProps {
+  email?: string;
   onBack?: () => void;
   onSkip?: () => void;
   onAllow?: (permissions: Record<string, boolean>) => void;
@@ -32,18 +40,49 @@ const PERMISSIONS = [
 ];
 
 export default function AppPermissionsScreen({
+  email,
   onBack,
   onSkip,
   onAllow,
 }: AppPermissionsScreenProps) {
   const [enabled, setEnabled] = useState<Record<string, boolean>>({
-    camera: true,
-    microphone: true,
-    notifications: true,
+    camera: false,
+    microphone: false,
+    notifications: false,
   });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const togglePermission = (id: string) => {
     setEnabled((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleAllow = async () => {
+    if (!email) {
+      onAllow?.(enabled);
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/save-permissions', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          camera: Boolean(enabled.camera),
+          microphone: Boolean(enabled.microphone),
+          notifications: Boolean(enabled.notifications),
+        }),
+      });
+      onAllow?.(enabled);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not save permissions.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -120,13 +159,24 @@ export default function AppPermissionsScreen({
         </View>
       </View>
 
+      {error ? (
+        <Text style={{ fontSize: 12, color: colors.error, textAlign: 'center', marginBottom: 8 }}>
+          {error}
+        </Text>
+      ) : null}
+
       {/* Footer Button */}
       <TouchableOpacity
-        style={styles.allowButton}
-        onPress={() => onAllow?.(enabled)}
+        style={[styles.allowButton, loading && { opacity: 0.7 }]}
+        onPress={handleAllow}
+        disabled={loading}
         activeOpacity={0.85}
       >
-        <Text style={styles.allowText}>Allow &amp; enter Kanso</Text>
+        {loading ? (
+          <ActivityIndicator color={colors.buttonText} size="small" />
+        ) : (
+          <Text style={styles.allowText}>Allow &amp; enter Kanso</Text>
+        )}
       </TouchableOpacity>
     </SafeAreaView>
   );

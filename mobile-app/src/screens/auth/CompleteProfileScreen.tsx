@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -11,10 +12,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Camera } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { ArrowLeft, Calendar, Camera, User } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
 
 interface CompleteProfileScreenProps {
+  email?: string;
   onBack?: () => void;
   onSkip?: () => void;
   onSave?: (data: { bio: string; website: string }) => void;
@@ -22,6 +26,7 @@ interface CompleteProfileScreenProps {
 }
 
 export default function CompleteProfileScreen({
+  email,
   onBack,
   onSkip,
   onSave,
@@ -29,9 +34,68 @@ export default function CompleteProfileScreen({
 }: CompleteProfileScreenProps) {
   const [bio, setBio] = useState('');
   const [website, setWebsite] = useState('');
-  const [focusedField, setFocusedField] = useState<'bio' | 'website' | null>(
-    null
-  );
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [focusedField, setFocusedField] = useState<
+    'bio' | 'website' | 'dob' | null
+  >(null);
+
+  const handlePickAvatar = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError('Gallery permission is required to pick a profile photo.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.5,
+      base64: true,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      const permanentUri = asset.base64
+        ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
+        : asset.uri;
+      setAvatarUri(permanentUri);
+      setError('');
+    }
+    onPickPhoto?.();
+  };
+
+  const handleSave = async () => {
+    if (!email) {
+      onSave?.({ bio, website });
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/complete-profile', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          bio: bio.trim(),
+          website: website.trim(),
+          ...(dateOfBirth.trim() ? { dateOfBirth: dateOfBirth.trim() } : {}),
+          ...(avatarUri ? { avatarUrl: avatarUri } : {}),
+        }),
+      });
+      onSave?.({ bio: bio.trim(), website: website.trim() });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not save profile.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -78,16 +142,20 @@ export default function CompleteProfileScreen({
           <View style={styles.avatarRow}>
             <TouchableOpacity
               style={styles.avatarWrapper}
-              onPress={onPickPhoto}
+              onPress={handlePickAvatar}
               activeOpacity={0.8}
               accessibilityLabel="Upload profile picture"
             >
-              <View style={styles.avatarCircle}>
-                <Image
-                  source={require('../../../assets/user_01.jpg')}
-                  style={styles.avatarImage}
-                  resizeMode="cover"
-                />
+              <View style={[styles.avatarCircle, { alignItems: 'center', justifyContent: 'center' }]}>
+                {avatarUri ? (
+                  <Image
+                    source={{ uri: avatarUri }}
+                    style={styles.avatarImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <User color={colors.textSecondary} size={32} strokeWidth={1.75} />
+                )}
               </View>
               <View style={styles.cameraBadge}>
                 <Camera color={colors.buttonText} size={14} strokeWidth={2} />
@@ -148,16 +216,89 @@ export default function CompleteProfileScreen({
                 />
               </View>
             </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Date of Birth</Text>
+              <View
+                style={[
+                  styles.inputBox,
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    minHeight: 48,
+                  },
+                  focusedField === 'dob' && styles.inputBoxFocused,
+                ]}
+              >
+                {/* <Calendar
+                  color={
+                    focusedField === 'dob'
+                      ? colors.primary
+                      : colors.textSecondary
+                  }
+                  size={18}
+                  strokeWidth={1.8}
+                /> */}
+                {Platform.OS === 'web' ? (
+                  React.createElement('input', {
+                    type: 'date',
+                    value: dateOfBirth,
+                    max: new Date().toISOString().split('T')[0],
+                    onChange: (e: { target: { value: string } }) =>
+                      setDateOfBirth(e.target.value),
+                    onFocus: () => setFocusedField('dob'),
+                    onBlur: () => setFocusedField(null),
+                    style: {
+                      flex: 1,
+                      width: '100%',
+                      border: 'none',
+                      outline: 'none',
+                      backgroundColor: 'transparent',
+                      fontSize: 15,
+                      color: dateOfBirth ? colors.textPrimary : '#6B7280',
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      paddingLeft: 8,
+                      paddingRight: 8,
+                    },
+                  })
+                ) : (
+                  <TextInput
+                    style={[styles.inputInner, { flex: 1 }]}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#6B7280"
+                    value={dateOfBirth}
+                    onChangeText={setDateOfBirth}
+                    keyboardType="numbers-and-punctuation"
+                    maxLength={10}
+                    onFocus={() => setFocusedField('dob')}
+                    onBlur={() => setFocusedField(null)}
+                  />
+                )}
+              </View>
+            </View>
           </View>
         </ScrollView>
 
         {/* Footer Button */}
+        {error ? (
+          <Text style={{ fontSize: 12, color: colors.error, textAlign: 'center', marginBottom: 8 }}>
+            {error}
+          </Text>
+        ) : null}
+
         <TouchableOpacity
-          style={styles.saveButton}
-          onPress={() => onSave?.({ bio, website })}
+          style={[styles.saveButton, loading && { opacity: 0.7 }]}
+          onPress={handleSave}
+          disabled={loading}
           activeOpacity={0.85}
         >
-          <Text style={styles.saveText}>Save &amp; continue</Text>
+          {loading ? (
+            <ActivityIndicator color={colors.buttonText} size="small" />
+          ) : (
+            <Text style={styles.saveText}>Save &amp; continue</Text>
+          )}
         </TouchableOpacity>
       </KeyboardAvoidingView>
     </SafeAreaView>

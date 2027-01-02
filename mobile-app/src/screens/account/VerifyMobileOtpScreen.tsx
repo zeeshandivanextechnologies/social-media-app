@@ -1,22 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
-  CheckCircle2,
   Contrast,
   PhoneCall,
   Smartphone,
 } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
-const OTP_DIGITS = ['7', '1', '9', '3', '0', '5'];
+const OTP_LENGTH = 6;
 
 interface VerifyMobileOtpScreenProps {
   onBack?: () => void;
@@ -27,7 +31,16 @@ export default function VerifyMobileOtpScreen({
   onBack,
   onConfirm,
 }: VerifyMobileOtpScreenProps) {
+  const session = getAuthSession();
+  const displayPhone = session.user?.phone || '';
+  const email = session.email || session.user?.email || '';
+
+  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [secondsLeft, setSecondsLeft] = useState(42);
+  const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const inputRefs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -37,8 +50,92 @@ export default function VerifyMobileOtpScreen({
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
+  const handleChangeDigit = (value: string, index: number) => {
+    const clean = value.replace(/[^0-9]/g, '');
+    const next = [...digits];
+    next[index] = clean.slice(-1);
+    setDigits(next);
+
+    if (clean && index < OTP_LENGTH - 1) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleKeyPress = (key: string, index: number) => {
+    if (key !== 'Backspace') return;
+    const next = [...digits];
+    if (next[index]) {
+      next[index] = '';
+      setDigits(next);
+    } else if (index > 0) {
+      next[index - 1] = '';
+      setDigits(next);
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleResend = async () => {
+    if (resending || !email) return;
+    setResending(true);
+    try {
+      await apiRequest('/api/auth/update-phone', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          phone: displayPhone,
+        }),
+      });
+      setDigits(['', '', '', '', '', '']);
+      setSecondsLeft(42);
+      setToastMsg('New OTP code sent.');
+      inputRefs.current[0]?.focus();
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error ? err.message : 'Could not resend OTP.'
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    const code = digits.join('');
+    if (code.length !== OTP_LENGTH) {
+      setToastMsg('Please enter the complete 6-digit code.');
+      return;
+    }
+    if (!email) {
+      setToastMsg('Please sign in first.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: code,
+        }),
+      });
+      onConfirm?.();
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error ? err.message : 'Invalid verification code.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <AppToast
+        visible={Boolean(toastMsg)}
+        message={toastMsg}
+        onDismiss={() => setToastMsg('')}
+      />
+
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -65,6 +162,7 @@ export default function VerifyMobileOtpScreen({
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Hero */}
         <View style={styles.hero}>
@@ -73,43 +171,71 @@ export default function VerifyMobileOtpScreen({
           </View>
           <Text style={styles.title}>Enter SMS Code</Text>
           <Text style={styles.subtitle}>
-            We sent a 6-digit verification code via SMS to +1{'\n'}
-            <Text style={styles.phoneBold}>(415) 742-9088</Text>
+            We sent a 6-digit verification code to{'\n'}
+            <Text style={styles.phoneBold}>
+              {displayPhone || 'your mobile number'}
+            </Text>
           </Text>
         </View>
 
-        {/* 6-Digit OTP Boxes */}
+        {/* Editable 6-Digit OTP Boxes */}
         <View style={styles.otpRow}>
-          {OTP_DIGITS.map((digit, index) => (
-            <View key={index} style={styles.otpBox}>
-              <Text style={styles.otpText}>{digit}</Text>
-            </View>
+          {digits.map((digit, index) => (
+            <TextInput
+              key={index}
+              ref={(ref) => {
+                inputRefs.current[index] = ref;
+              }}
+              value={digit}
+              onChangeText={(val) => handleChangeDigit(val, index)}
+              onKeyPress={({ nativeEvent }) =>
+                handleKeyPress(nativeEvent.key, index)
+              }
+              keyboardType="number-pad"
+              maxLength={1}
+              placeholder="•"
+              placeholderTextColor="#8F7872"
+              textAlign="center"
+              selectTextOnFocus
+              style={[styles.otpBox, styles.otpText]}
+            />
           ))}
         </View>
 
-        {/* Auto-detected & Resend */}
+        {/* Resend Row */}
         <View style={styles.metaRow}>
-          <View style={styles.detectedRow}>
-            <CheckCircle2 color="#1E7F34" size={15} strokeWidth={2.2} />
-            <Text style={styles.detectedText}>Auto-detected from SMS</Text>
-          </View>
-          <Text style={styles.timerText}>
-            Resend in 00:{secondsLeft < 10 ? `0${secondsLeft}` : secondsLeft}
-          </Text>
+          {secondsLeft > 0 ? (
+            <Text style={styles.timerText}>
+              Resend in 00:{secondsLeft < 10 ? `0${secondsLeft}` : secondsLeft}
+            </Text>
+          ) : (
+            <TouchableOpacity
+              onPress={handleResend}
+              disabled={resending}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.callMeText}>
+                {resending ? 'Sending...' : 'Resend code'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Fallback Card */}
         <View style={styles.fallbackCard}>
           <PhoneCall color={colors.textSecondary} size={19} strokeWidth={1.9} />
           <View style={styles.fallbackInfo}>
-            <Text style={styles.fallbackTitle}>Didn't receive the SMS?</Text>
-            <Text style={styles.fallbackSub}>Try a voice call instead</Text>
+            <Text style={styles.fallbackTitle}>Didn&apos;t receive the SMS?</Text>
+            <Text style={styles.fallbackSub}>Try requesting a new code</Text>
           </View>
           <TouchableOpacity
-            onPress={() => setSecondsLeft(42)}
+            onPress={handleResend}
+            disabled={resending}
             activeOpacity={0.7}
           >
-            <Text style={styles.callMeText}>Call Me</Text>
+            <Text style={styles.callMeText}>
+              {resending ? 'Sending...' : 'Resend'}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -117,11 +243,16 @@ export default function VerifyMobileOtpScreen({
       {/* Footer CTA */}
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.confirmBtn}
-          onPress={onConfirm}
+          style={[styles.confirmBtn, loading && { opacity: 0.7 }]}
+          onPress={handleConfirm}
+          disabled={loading}
           activeOpacity={0.85}
         >
-          <Text style={styles.confirmBtnText}>Confirm Mobile Number</Text>
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.confirmBtnText}>Confirm Mobile Number</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -139,58 +270,56 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   iconButton: {
     width: 36,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
   },
   headerTitle: {
-    fontSize: 18.5,
+    fontSize: 18,
     fontWeight: '700',
     color: colors.textPrimary,
-    letterSpacing: -0.2,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 28,
+    paddingHorizontal: 20,
+    paddingTop: 32,
     paddingBottom: 24,
   },
   hero: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 28,
   },
   iconTile: {
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: '#F3DDD6',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   title: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '700',
     color: colors.textPrimary,
-    letterSpacing: -0.3,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   subtitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 20,
     color: colors.textSecondary,
     textAlign: 'center',
@@ -203,17 +332,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 18,
   },
   otpBox: {
     flex: 1,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: 54,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    textAlign: 'center',
+    ...shadows.input,
   },
   otpText: {
     fontSize: 20,
@@ -221,50 +350,36 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   metaRow: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 22,
-  },
-  detectedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  detectedText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#1E7F34',
+    marginBottom: 24,
   },
   timerText: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.textSecondary,
     fontWeight: '500',
-    fontVariant: ['tabular-nums'],
   },
   fallbackCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FCF2EB',
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 12,
   },
   fallbackInfo: {
     flex: 1,
   },
   fallbackTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     color: colors.textPrimary,
   },
   fallbackSub: {
-    marginTop: 2,
     fontSize: 12,
     color: colors.textSecondary,
+    marginTop: 2,
   },
   callMeText: {
     fontSize: 13,
@@ -272,20 +387,19 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   footer: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 14,
-    backgroundColor: colors.background,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    backgroundColor: colors.background,
   },
   confirmBtn: {
     height: 48,
-    borderRadius: 999,
+    borderRadius: 24,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.button,
   },
   confirmBtnText: {
     fontSize: 15,

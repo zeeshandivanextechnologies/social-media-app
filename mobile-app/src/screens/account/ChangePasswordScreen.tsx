@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,11 +13,15 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Circle,
   Contrast,
   Eye,
   EyeOff,
 } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface ChangePasswordScreenProps {
   onBack?: () => void;
@@ -29,15 +34,93 @@ export default function ChangePasswordScreen({
   onForgotPassword,
   onUpdate,
 }: ChangePasswordScreenProps) {
-  const [currentPassword, setCurrentPassword] = useState('oldpassword');
-  const [newPassword, setNewPassword] = useState('KansoStudio#2026');
-  const [confirmPassword, setConfirmPassword] = useState('KansoStudio#2026');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(true);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [signOutOthers, setSignOutOthers] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
 
-  const isMatching =
-    newPassword.length >= 8 && newPassword === confirmPassword;
+  const showToast = (message: string, type: ToastType = 'info') => {
+    setToast({ visible: true, message, type });
+  };
+
+  const hasMinLength = newPassword.length >= 8;
+  const hasComplexity =
+    /[A-Z]/.test(newPassword) &&
+    /[0-9]/.test(newPassword) &&
+    /[^A-Za-z0-9]/.test(newPassword);
+  const isDifferent =
+    newPassword.length > 0 &&
+    currentPassword.length > 0 &&
+    newPassword !== currentPassword;
+  const isMatching = hasMinLength && newPassword === confirmPassword;
+
+  const strengthScore =
+    (hasMinLength ? 1 : 0) +
+    (/[A-Z]/.test(newPassword) ? 1 : 0) +
+    (/[0-9]/.test(newPassword) ? 1 : 0) +
+    (/[^A-Za-z0-9]/.test(newPassword) ? 1 : 0);
+
+  const strengthMeta =
+    newPassword.length === 0
+      ? { label: '', color: '#E0BFB9' }
+      : strengthScore <= 1
+      ? { label: 'Weak', color: '#DC2626' }
+      : strengthScore === 2
+      ? { label: 'Fair', color: '#D97706' }
+      : strengthScore === 3
+      ? { label: 'Good', color: '#2563EB' }
+      : { label: 'Strong', color: '#1E7F34' };
+
+  const canSubmit =
+    currentPassword.length > 0 &&
+    isMatching &&
+    hasComplexity &&
+    isDifferent &&
+    !submitting;
+
+  const handleUpdatePassword = async () => {
+    if (!canSubmit) return;
+    const session = getAuthSession();
+    const email = session.email || session.user?.email;
+    if (!email) {
+      showToast('Please sign in again to update your password.', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          email,
+          currentPassword,
+          newPassword,
+        }),
+      });
+      showToast('Password updated successfully.', 'success');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setTimeout(() => {
+        onUpdate?.();
+      }, 600);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to update password.';
+      showToast(msg, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -123,12 +206,24 @@ export default function ChangePasswordScreen({
         {/* Strength Bar */}
         <View style={styles.strengthRow}>
           <View style={styles.strengthBars}>
-            <View style={styles.strengthSeg} />
-            <View style={styles.strengthSeg} />
-            <View style={styles.strengthSeg} />
-            <View style={styles.strengthSeg} />
+            {[1, 2, 3, 4].map((idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.strengthSeg,
+                  {
+                    backgroundColor:
+                      idx <= strengthScore ? strengthMeta.color : '#E9D6D1',
+                  },
+                ]}
+              />
+            ))}
           </View>
-          <Text style={styles.strengthLabel}>Strong</Text>
+          {strengthMeta.label ? (
+            <Text style={[styles.strengthLabel, { color: strengthMeta.color }]}>
+              {strengthMeta.label}
+            </Text>
+          ) : null}
         </View>
 
         {/* Re-type New Password */}
@@ -145,29 +240,71 @@ export default function ChangePasswordScreen({
             style={styles.input}
             value={confirmPassword}
             onChangeText={setConfirmPassword}
-            secureTextEntry={!showNew}
+            secureTextEntry={!showConfirm}
             placeholder="Confirm new password"
             placeholderTextColor="#8F7872"
           />
+          <TouchableOpacity
+            onPress={() => setShowConfirm((prev) => !prev)}
+            activeOpacity={0.7}
+            accessibilityLabel={
+              showConfirm ? 'Hide confirm password' : 'Show confirm password'
+            }
+          >
+            {showConfirm ? (
+              <EyeOff color={colors.textSecondary} size={19} strokeWidth={1.9} />
+            ) : (
+              <Eye color={colors.textSecondary} size={19} strokeWidth={1.9} />
+            )}
+          </TouchableOpacity>
         </View>
 
         {/* Password Requirements Card */}
         <View style={styles.reqCard}>
           <Text style={styles.reqTitle}>PASSWORD REQUIREMENTS</Text>
           <View style={styles.reqRow}>
-            <CheckCircle2 color="#1E7F34" size={16} strokeWidth={2.2} />
-            <Text style={styles.reqText}>At least 8 characters</Text>
+            {hasMinLength ? (
+              <CheckCircle2 color="#1E7F34" size={16} strokeWidth={2.2} />
+            ) : (
+              <Circle color={colors.textSecondary} size={16} strokeWidth={2} />
+            )}
+            <Text
+              style={[
+                styles.reqText,
+                !hasMinLength && { color: colors.textSecondary },
+              ]}
+            >
+              At least 8 characters
+            </Text>
           </View>
           <View style={styles.reqRow}>
-            <CheckCircle2 color="#1E7F34" size={16} strokeWidth={2.2} />
-            <Text style={styles.reqText}>
+            {hasComplexity ? (
+              <CheckCircle2 color="#1E7F34" size={16} strokeWidth={2.2} />
+            ) : (
+              <Circle color={colors.textSecondary} size={16} strokeWidth={2} />
+            )}
+            <Text
+              style={[
+                styles.reqText,
+                !hasComplexity && { color: colors.textSecondary },
+              ]}
+            >
               Mix of uppercase, numbers & symbols
             </Text>
           </View>
           <View style={styles.reqRow}>
-            <CheckCircle2 color="#1E7F34" size={16} strokeWidth={2.2} />
-            <Text style={styles.reqText}>
-              Different from your last 3 passwords
+            {isDifferent ? (
+              <CheckCircle2 color="#1E7F34" size={16} strokeWidth={2.2} />
+            ) : (
+              <Circle color={colors.textSecondary} size={16} strokeWidth={2} />
+            )}
+            <Text
+              style={[
+                styles.reqText,
+                !isDifferent && { color: colors.textSecondary },
+              ]}
+            >
+              Different from your current password
             </Text>
           </View>
         </View>
@@ -200,14 +337,25 @@ export default function ChangePasswordScreen({
       {/* Footer CTA */}
       <View style={styles.footer}>
         <TouchableOpacity
-          style={[styles.updateBtn, !isMatching && styles.updateBtnDisabled]}
-          onPress={onUpdate}
-          disabled={!isMatching}
+          style={[styles.updateBtn, !canSubmit && styles.updateBtnDisabled]}
+          onPress={handleUpdatePassword}
+          disabled={!canSubmit}
           activeOpacity={0.85}
         >
-          <Text style={styles.updateBtnText}>Update Password</Text>
+          {submitting ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.updateBtnText}>Update Password</Text>
+          )}
         </TouchableOpacity>
       </View>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

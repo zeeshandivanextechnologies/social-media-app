@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,10 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Eye, EyeOff, Moon } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { setAuthSession } from '../../services/authSession';
 
 interface RegisterScreenProps {
   onBack?: () => void;
-  onContinue?: () => void;
+  onContinue?: (email?: string) => void;
   onSignIn?: () => void;
   onToggleTheme?: () => void;
 }
@@ -31,9 +34,54 @@ export default function RegisterScreen({
   const [contact, setContact] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [focusedField, setFocusedField] = useState<
     'name' | 'contact' | 'password' | null
   >(null);
+
+  const handleRegister = async () => {
+    const trimmedName = fullName.trim();
+    const trimmedContact = contact.trim();
+
+    if (trimmedName.length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (method === 'phone') {
+      setError('Phone signup is coming soon. Please sign up with email.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedContact)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: trimmedName,
+          email: trimmedContact.toLowerCase(),
+          password,
+        }),
+      });
+      setAuthSession({ email: trimmedContact.toLowerCase() });
+      onContinue?.(trimmedContact.toLowerCase());
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Registration failed. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -126,7 +174,7 @@ export default function RegisterScreen({
               >
                 <TextInput
                   style={styles.inputInner}
-                  placeholder="Sophia Wilson"
+                  placeholder="Enter Your Name"
                   placeholderTextColor="#6B7280"
                   value={fullName}
                   onChangeText={setFullName}
@@ -150,7 +198,7 @@ export default function RegisterScreen({
                 <TextInput
                   style={styles.inputInner}
                   placeholder={
-                    method === 'email' ? 'sophia@studio.dk' : '+91 98765 43210'
+                    method === 'email' ? 'Enter Your Email' : 'Enter Your Number'
                   }
                   placeholderTextColor="#6B7280"
                   value={contact}
@@ -200,12 +248,19 @@ export default function RegisterScreen({
               </Text>
             </View>
 
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
             <TouchableOpacity
-              style={styles.continueButton}
-              onPress={onContinue}
+              style={[styles.continueButton, loading && { opacity: 0.7 }]}
+              onPress={handleRegister}
+              disabled={loading}
               activeOpacity={0.85}
             >
-              <Text style={styles.continueText}>Continue</Text>
+              {loading ? (
+                <ActivityIndicator color={colors.buttonText} size="small" />
+              ) : (
+                <Text style={styles.continueText}>Continue</Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -350,6 +405,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: colors.textSecondary,
+  },
+  errorText: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.error,
   },
   continueButton: {
     backgroundColor: colors.primary,

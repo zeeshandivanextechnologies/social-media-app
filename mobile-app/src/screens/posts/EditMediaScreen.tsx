@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Image,
+  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,42 +10,191 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
   Columns2,
   Contrast,
+  ImagePlus,
+  Minus,
+  Plus,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
 
 interface EditMediaScreenProps {
+  imageUri?: string;
   onBack?: () => void;
-  onDone?: () => void;
+  onDone?: (edited: {
+    uri: string;
+    ratio: string;
+    preset: string;
+    exposure: number;
+    warmth: number;
+    contrast: number;
+  }) => void;
   onToggleTheme?: () => void;
 }
 
 const RATIOS = ['Original', '1:1', '4:5', '16:9'] as const;
 
-const PRESETS = [
-  { id: 'natural', label: 'Natural', intensity: '100%' },
-  { id: 'warm', label: 'Warm Stone', intensity: '65%' },
-  { id: 'kyoto', label: 'Kyoto Film', intensity: '80%' },
-  { id: 'mono', label: 'Mono', intensity: '100%' },
-];
+const RATIO_VALUE: Record<(typeof RATIOS)[number], number> = {
+  Original: 4 / 5,
+  '1:1': 1,
+  '4:5': 4 / 5,
+  '16:9': 16 / 9,
+};
 
-const ADJUSTMENTS = [
-  { id: 'exposure', label: 'Exposure', value: '+12', active: true, width: '62%' as const },
-  { id: 'warmth', label: 'Warmth', value: '+8', active: true, width: '56%' as const },
-  { id: 'contrast', label: 'Contrast', value: '0', active: false, width: '50%' as const },
+const PRESETS = [
+  { id: 'natural', label: 'Natural', intensity: '100%', filter: '' },
+  {
+    id: 'warm',
+    label: 'Warm Stone',
+    intensity: '65%',
+    filter: 'sepia(0.28) saturate(1.12)',
+  },
+  {
+    id: 'kyoto',
+    label: 'Kyoto Film',
+    intensity: '80%',
+    filter: 'contrast(1.12) saturate(0.88) sepia(0.14)',
+  },
+  {
+    id: 'mono',
+    label: 'Mono',
+    intensity: '100%',
+    filter: 'grayscale(1) contrast(1.08)',
+  },
 ];
 
 export default function EditMediaScreen({
+  imageUri,
   onBack,
   onDone,
   onToggleTheme,
 }: EditMediaScreenProps) {
+  const [uri, setUri] = useState<string>(imageUri || '');
   const [activeRatio, setActiveRatio] =
     useState<(typeof RATIOS)[number]>('4:5');
-  const [activePreset, setActivePreset] = useState(PRESETS[1]);
+  const [activePreset, setActivePreset] = useState(PRESETS[0]);
+  const [exposure, setExposure] = useState(0);
+  const [warmth, setWarmth] = useState(0);
+  const [contrastVal, setContrastVal] = useState(0);
+  const [comparing, setComparing] = useState(false);
+
+  const pickImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        base64: true,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        const asset = result.assets[0];
+        setUri(
+          asset.base64
+            ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
+            : asset.uri
+        );
+      }
+    } catch {
+      // Ignore picker errors
+    }
+  };
+
+  const brightness = 1 + exposure * 0.01;
+  const sepiaExtra = warmth > 0 ? warmth * 0.008 : 0;
+  const contrastNum = 1 + contrastVal * 0.01;
+  const combinedFilter = comparing
+    ? 'none'
+    : [
+        activePreset.filter,
+        `brightness(${brightness.toFixed(2)})`,
+        `contrast(${contrastNum.toFixed(2)})`,
+        sepiaExtra > 0 ? `sepia(${sepiaExtra.toFixed(2)})` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+  const adjustments = [
+    {
+      id: 'exposure',
+      label: 'Exposure',
+      value: exposure,
+      set: setExposure,
+    },
+    {
+      id: 'warmth',
+      label: 'Warmth',
+      value: warmth,
+      set: setWarmth,
+    },
+    {
+      id: 'contrast',
+      label: 'Contrast',
+      value: contrastVal,
+      set: setContrastVal,
+    },
+  ];
+
+  const handleDone = async () => {
+    if (!onDone || !uri) {
+      onBack?.();
+      return;
+    }
+
+    let finalUri = uri;
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      try {
+        const img = new window.Image();
+        img.crossOrigin = 'anonymous';
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('Image load failed'));
+          img.src = uri;
+        });
+
+        const targetRatio = RATIO_VALUE[activeRatio];
+        let sx = 0;
+        let sy = 0;
+        let sw = img.naturalWidth || img.width;
+        let sh = img.naturalHeight || img.height;
+
+        if (activeRatio !== 'Original' && sw > 0 && sh > 0) {
+          const srcRatio = sw / sh;
+          if (srcRatio > targetRatio) {
+            const newW = sh * targetRatio;
+            sx = (sw - newW) / 2;
+            sw = newW;
+          } else {
+            const newH = sw / targetRatio;
+            sy = (sh - newH) / 2;
+            sh = newH;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(sw));
+        canvas.height = Math.max(1, Math.round(sh));
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.filter = combinedFilter || 'none';
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+          finalUri = canvas.toDataURL('image/jpeg', 0.88);
+        }
+      } catch {
+        finalUri = uri;
+      }
+    }
+
+    onDone({
+      uri: finalUri,
+      ratio: activeRatio,
+      preset: activePreset.id,
+      exposure,
+      warmth,
+      contrast: contrastVal,
+    });
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -73,7 +224,7 @@ export default function EditMediaScreen({
 
           <TouchableOpacity
             style={styles.donePill}
-            onPress={onDone ?? onBack}
+            onPress={handleDone}
             activeOpacity={0.85}
           >
             <Text style={styles.doneText}>Done</Text>
@@ -86,27 +237,66 @@ export default function EditMediaScreen({
         showsVerticalScrollIndicator={false}
       >
         {/* Preview Image with Rule-of-Thirds Grid */}
-        <View style={styles.previewBox}>
-          <Image
-            source={require('../../../assets/onboarding_01.png')}
-            style={styles.previewImage}
-            resizeMode="cover"
-          />
+        <TouchableOpacity
+          activeOpacity={uri ? 1 : 0.85}
+          onPress={() => !uri && pickImage()}
+          style={[
+            styles.previewBox,
+            { aspectRatio: RATIO_VALUE[activeRatio] },
+          ]}
+        >
+          {uri ? (
+            <>
+              <Image
+                source={{ uri }}
+                style={[
+                  styles.previewImage,
+                  Platform.OS === 'web'
+                    ? ({ filter: combinedFilter } as object)
+                    : null,
+                ]}
+                resizeMode="cover"
+              />
 
-          {/* Subtle Crop Grid */}
-          <View pointerEvents="none" style={styles.gridOverlay}>
-            <View style={[styles.gridLineV, { left: '33.33%' }]} />
-            <View style={[styles.gridLineV, { left: '66.66%' }]} />
-            <View style={[styles.gridLineH, { top: '33.33%' }]} />
-            <View style={[styles.gridLineH, { top: '66.66%' }]} />
-          </View>
+              {/* Subtle Crop Grid */}
+              <View pointerEvents="none" style={styles.gridOverlay}>
+                <View style={[styles.gridLineV, { left: '33.33%' }]} />
+                <View style={[styles.gridLineV, { left: '66.66%' }]} />
+                <View style={[styles.gridLineH, { top: '33.33%' }]} />
+                <View style={[styles.gridLineH, { top: '66.66%' }]} />
+              </View>
 
-          {/* Hold to Compare Badge */}
-          <TouchableOpacity style={styles.comparePill} activeOpacity={0.85}>
-            <Columns2 color={colors.textPrimary} size={14} strokeWidth={1.75} />
-            <Text style={styles.compareText}>Hold to compare</Text>
-          </TouchableOpacity>
-        </View>
+              {/* Hold to Compare Badge */}
+              <Pressable
+                style={styles.comparePill}
+                onPressIn={() => setComparing(true)}
+                onPressOut={() => setComparing(false)}
+              >
+                <Columns2 color={colors.textPrimary} size={14} strokeWidth={1.75} />
+                <Text style={styles.compareText}>
+                  {comparing ? 'Original' : 'Hold to compare'}
+                </Text>
+              </Pressable>
+            </>
+          ) : (
+            <View
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+            >
+              <ImagePlus color={colors.textSecondary} size={36} strokeWidth={1.6} />
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>
+                Select a photo to edit
+              </Text>
+              <Text style={{ fontSize: 13, color: colors.textSecondary }}>
+                Tap here to choose from gallery
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
 
         {/* Aspect Ratio Selector */}
         <View style={styles.ratiosRow}>
@@ -154,11 +344,20 @@ export default function EditMediaScreen({
                       isActive && styles.presetThumbActive,
                     ]}
                   >
-                    <Image
-                      source={require('../../../assets/onboarding_01.png')}
-                      style={styles.presetThumb}
-                      resizeMode="cover"
-                    />
+                    {uri ? (
+                      <Image
+                        source={{ uri }}
+                        style={[
+                          styles.presetThumb,
+                          Platform.OS === 'web'
+                            ? ({ filter: preset.filter || 'none' } as object)
+                            : null,
+                        ]}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={{ flex: 1, backgroundColor: '#F6ECE6' }} />
+                    )}
                   </View>
                   <Text
                     style={[
@@ -175,32 +374,53 @@ export default function EditMediaScreen({
           </View>
         </View>
 
-        {/* Adjustments Card */}
+        {/* Interactive Adjustments Card */}
         <View style={styles.adjustCard}>
-          {ADJUSTMENTS.map((adj) => (
-            <View key={adj.id} style={styles.adjustRow}>
-              <View style={styles.adjustHeader}>
-                <Text style={styles.adjustLabel}>{adj.label}</Text>
-                <Text
-                  style={[
-                    styles.adjustValue,
-                    adj.active && styles.adjustValueActive,
-                  ]}
-                >
-                  {adj.value}
-                </Text>
+          {adjustments.map((adj) => {
+            const isActive = adj.value !== 0;
+            const pct = `${Math.max(0, Math.min(100, 50 + adj.value))}%` as const;
+            return (
+              <View key={adj.id} style={styles.adjustRow}>
+                <View style={styles.adjustHeader}>
+                  <Text style={styles.adjustLabel}>{adj.label}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <TouchableOpacity
+                      onPress={() => adj.set((v) => Math.max(-50, v - 5))}
+                      style={styles.stepBtn}
+                      activeOpacity={0.75}
+                    >
+                      <Minus color={colors.textPrimary} size={13} strokeWidth={2.2} />
+                    </TouchableOpacity>
+                    <Text
+                      style={[
+                        styles.adjustValue,
+                        { minWidth: 28, textAlign: 'center' },
+                        isActive && styles.adjustValueActive,
+                      ]}
+                    >
+                      {adj.value > 0 ? `+${adj.value}` : adj.value}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => adj.set((v) => Math.min(50, v + 5))}
+                      style={styles.stepBtn}
+                      activeOpacity={0.75}
+                    >
+                      <Plus color={colors.textPrimary} size={13} strokeWidth={2.2} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <View style={styles.sliderTrack}>
+                  <View
+                    style={[
+                      styles.sliderFill,
+                      { width: pct },
+                      isActive && styles.sliderFillActive,
+                    ]}
+                  />
+                </View>
               </View>
-              <View style={styles.sliderTrack}>
-                <View
-                  style={[
-                    styles.sliderFill,
-                    { width: adj.width },
-                    adj.active && styles.sliderFillActive,
-                  ]}
-                />
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -272,7 +492,11 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   gridOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   gridLineV: {
     position: 'absolute',
@@ -422,5 +646,15 @@ const styles = StyleSheet.create({
   },
   sliderFillActive: {
     backgroundColor: colors.primary,
+  },
+  stepBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

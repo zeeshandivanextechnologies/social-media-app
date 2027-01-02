@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -8,42 +9,18 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast } from 'lucide-react-native';
+import { ArrowLeft, Contrast, User } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface RequestItem {
   id: string;
   name: string;
   meta: string;
-  avatar: any;
+  avatarUrl: string | null;
 }
-
-const INITIAL_REQUESTS: RequestItem[] = [
-  {
-    id: 'r1',
-    name: 'Elena Rostova',
-    meta: '@elena.r · 2h ago',
-    avatar: require('../../../assets/user_04.jpg'),
-  },
-  {
-    id: 'r2',
-    name: 'Marcus Chen',
-    meta: '@marcus.c · 5h ago',
-    avatar: require('../../../assets/user_03.jpg'),
-  },
-  {
-    id: 'r3',
-    name: 'Nora Lindqvist',
-    meta: '@nora.l · 1d ago',
-    avatar: require('../../../assets/user_02.jpg'),
-  },
-  {
-    id: 'r4',
-    name: 'Sora Sato',
-    meta: '@sora.studio · 2d ago',
-    avatar: require('../../../assets/user_01.jpg'),
-  },
-];
 
 interface FollowRequestsScreenProps {
   onBack?: () => void;
@@ -52,10 +29,127 @@ interface FollowRequestsScreenProps {
 export default function FollowRequestsScreen({
   onBack,
 }: FollowRequestsScreenProps) {
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
+  const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: ToastType }>({
+    visible: false,
+    message: '',
+    type: 'info',
+  });
 
-  const removeRequest = (id: string) => {
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        if (!email) {
+          setRequests([]);
+          return;
+        }
+        const res = await apiRequest<{
+          followers?: Array<{
+            id: string;
+            fullName: string | null;
+            username: string | null;
+            avatarUrl: string | null;
+          }>;
+          following?: Array<{ id: string }>;
+        }>(`/api/auth/connections?email=${encodeURIComponent(email)}`);
+        if (!active) return;
+        const followingSet = new Set((res.data?.following || []).map((u) => u.id));
+        const list = (res.data?.followers || [])
+          .filter((u) => !followingSet.has(u.id))
+          .map((u) => ({
+            id: u.id,
+            name: u.fullName || u.username || 'User',
+            meta: `@${u.username || 'user'}`,
+            avatarUrl:
+              u.avatarUrl && !u.avatarUrl.startsWith('blob:') ? u.avatarUrl : null,
+          }));
+        setRequests(list);
+      } catch {
+        // leave empty
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleConfirm = async (id: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    if (!email) {
+      setToast({ visible: true, message: 'Please sign in first', type: 'error' });
+      return;
+    }
+    const target = requests.find((item) => item.id === id);
+    const prevList = requests;
     setRequests((prev) => prev.filter((item) => item.id !== id));
+    try {
+      await apiRequest('/api/auth/toggle-follow', {
+        method: 'POST',
+        body: JSON.stringify({ followerEmail: email, targetUserId: id }),
+      });
+      setToast({
+        visible: true,
+        message: `${target?.name || 'User'} confirmed!`,
+        type: 'success',
+      });
+    } catch {
+      setRequests(prevList);
+      setToast({ visible: true, message: 'Could not confirm request', type: 'error' });
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    if (!email) {
+      setToast({ visible: true, message: 'Please sign in first', type: 'error' });
+      return;
+    }
+    const prevList = requests;
+    setRequests((prev) => prev.filter((item) => item.id !== id));
+    try {
+      await apiRequest('/api/auth/remove-follower', {
+        method: 'POST',
+        body: JSON.stringify({ email, targetUserId: id }),
+      });
+      setToast({ visible: true, message: 'Follow request deleted', type: 'info' });
+    } catch {
+      setRequests(prevList);
+      setToast({ visible: true, message: 'Could not delete request', type: 'error' });
+    }
+  };
+
+  const handleApproveAll = async () => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    if (!email) {
+      setToast({ visible: true, message: 'Please sign in first', type: 'error' });
+      return;
+    }
+    const prevList = requests;
+    setRequests([]);
+    try {
+      await Promise.all(
+        prevList.map((item) =>
+          apiRequest('/api/auth/toggle-follow', {
+            method: 'POST',
+            body: JSON.stringify({ followerEmail: email, targetUserId: item.id }),
+          })
+        )
+      );
+      setToast({
+        visible: true,
+        message: 'All follow requests approved!',
+        type: 'success',
+      });
+    } catch {
+      setRequests(prevList);
+      setToast({ visible: true, message: 'Could not approve all requests', type: 'error' });
+    }
   };
 
   return (
@@ -76,9 +170,7 @@ export default function FollowRequestsScreen({
 
         <View style={styles.headerRight}>
           <View style={styles.countBadge}>
-            <Text style={styles.countText}>
-              {requests.length === 4 ? '12' : requests.length}
-            </Text>
+            <Text style={styles.countText}>{requests.length}</Text>
           </View>
           <TouchableOpacity
             style={styles.iconButton}
@@ -100,7 +192,7 @@ export default function FollowRequestsScreen({
           <Text style={styles.sectionTitle}>Pending Requests</Text>
           {requests.length > 0 && (
             <TouchableOpacity
-              onPress={() => setRequests([])}
+              onPress={handleApproveAll}
               activeOpacity={0.7}
             >
               <Text style={styles.approveAllText}>Approve All</Text>
@@ -109,7 +201,11 @@ export default function FollowRequestsScreen({
         </View>
 
         {/* Requests Card */}
-        {requests.length > 0 ? (
+        {loading ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : requests.length > 0 ? (
           <View style={styles.groupCard}>
             {requests.map((item, index) => {
               const isLast = index === requests.length - 1;
@@ -118,7 +214,22 @@ export default function FollowRequestsScreen({
                   key={item.id}
                   style={[styles.row, !isLast && styles.rowBorder]}
                 >
-                  <Image source={item.avatar} style={styles.avatar} />
+                  {item.avatarUrl ? (
+                    <Image source={{ uri: item.avatarUrl }} style={styles.avatar} />
+                  ) : (
+                    <View
+                      style={[
+                        styles.avatar,
+                        {
+                          backgroundColor: '#2A231F',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        },
+                      ]}
+                    >
+                      <User color="#FFFFFF" size={18} strokeWidth={2} />
+                    </View>
+                  )}
                   <View style={styles.rowInfo}>
                     <Text style={styles.name} numberOfLines={1}>
                       {item.name}
@@ -131,7 +242,7 @@ export default function FollowRequestsScreen({
                   <View style={styles.actions}>
                     <TouchableOpacity
                       style={styles.confirmBtn}
-                      onPress={() => removeRequest(item.id)}
+                      onPress={() => handleConfirm(item.id)}
                       activeOpacity={0.85}
                     >
                       <Text style={styles.confirmText}>Confirm</Text>
@@ -139,7 +250,7 @@ export default function FollowRequestsScreen({
 
                     <TouchableOpacity
                       style={styles.deleteBtn}
-                      onPress={() => removeRequest(item.id)}
+                      onPress={() => handleDelete(item.id)}
                       activeOpacity={0.8}
                     >
                       <Text style={styles.deleteText}>Delete</Text>
@@ -151,7 +262,7 @@ export default function FollowRequestsScreen({
           </View>
         ) : (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>All follow requests cleared!</Text>
+            <Text style={styles.emptyText}>No pending follow requests!</Text>
           </View>
         )}
 
@@ -160,6 +271,13 @@ export default function FollowRequestsScreen({
           posts, stories, and highlights.
         </Text>
       </ScrollView>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

@@ -8,13 +8,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { User } from 'lucide-react-native';
 import { colors } from '../theme';
 
 interface UnfollowModalProps {
   visible: boolean;
   username: string;
   displayName: string;
-  avatar: any;
+  avatar?: any;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -36,7 +37,13 @@ export default function UnfollowModal({
     >
       <Pressable style={styles.backdrop} onPress={onCancel}>
         <Pressable style={styles.card} onPress={() => {}}>
-          <Image source={avatar} style={styles.avatar} />
+          {avatar ? (
+            <Image source={avatar} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, styles.avatarFallback]}>
+              <User color={colors.textSecondary} size={30} strokeWidth={1.75} />
+            </View>
+          )}
 
           <Text style={styles.title}>Unfollow @{username}?</Text>
           <Text style={styles.subtitle}>
@@ -87,6 +94,11 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 34,
     marginBottom: 14,
+  },
+  avatarFallback: {
+    backgroundColor: '#F6ECE6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     fontSize: 19,

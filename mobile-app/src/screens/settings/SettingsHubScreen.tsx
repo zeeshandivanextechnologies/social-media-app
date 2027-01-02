@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Cloud,
   Contrast,
+  User,
   Download,
   EyeOff,
   FileText,
@@ -52,6 +53,7 @@ import {
 } from 'lucide-react-native';
 import { colors } from '../../theme';
 import LogoutConfirmationModal from '../../components/LogoutConfirmationModal';
+import { clearAuthSession, getAuthSession } from '../../services/authSession';
 
 interface SettingsHubScreenProps {
   onBack?: () => void;
@@ -161,16 +163,45 @@ export default function SettingsHubScreen({
           onPress={onOpenAccountCenter}
           activeOpacity={0.8}
         >
-          <Image
-            source={require('../../../assets/user_01.jpg')}
-            style={styles.avatar}
-          />
-          <View style={styles.accountInfo}>
-            <Text style={styles.accountName}>Alex Morgan</Text>
-            <Text style={styles.accountMeta}>
-              @alex.morgan · Account Center
-            </Text>
-          </View>
+          {(() => {
+            const sessionUser = getAuthSession().user;
+            const hasAvatar = Boolean(
+              sessionUser?.avatarUrl && !sessionUser.avatarUrl.startsWith('blob:')
+            );
+            return (
+              <>
+                {hasAvatar ? (
+                  <Image
+                    source={{ uri: sessionUser!.avatarUrl! }}
+                    style={styles.avatar}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.avatar,
+                      {
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: colors.card,
+                      },
+                    ]}
+                  >
+                    <User color={colors.textSecondary} size={22} strokeWidth={1.75} />
+                  </View>
+                )}
+                <View style={styles.accountInfo}>
+                  <Text style={styles.accountName}>
+                    {sessionUser?.fullName || 'Account'}
+                  </Text>
+                  <Text style={styles.accountMeta}>
+                    {sessionUser?.username
+                      ? `@${sessionUser.username} · Account Center`
+                      : 'Account Center'}
+                  </Text>
+                </View>
+              </>
+            );
+          })()}
           <ChevronRight
             color={colors.textSecondary}
             size={18}
@@ -709,7 +740,11 @@ export default function SettingsHubScreen({
           onPress={() => setShowLogoutModal(true)}
           activeOpacity={0.85}
         >
-          <Text style={styles.logoutText}>Log Out (@alex.morgan)</Text>
+          <Text style={styles.logoutText}>
+            {getAuthSession().user?.username
+              ? `Log Out (@${getAuthSession().user?.username})`
+              : 'Log Out'}
+          </Text>
         </TouchableOpacity>
 
         <Text style={styles.versionText}>Kanso v2.8.0 (Build 419)</Text>
@@ -717,9 +752,15 @@ export default function SettingsHubScreen({
 
       <LogoutConfirmationModal
         visible={showLogoutModal}
+        handle={
+          getAuthSession().user?.username
+            ? `@${getAuthSession().user?.username}`
+            : undefined
+        }
         onCancel={() => setShowLogoutModal(false)}
         onConfirm={() => {
           setShowLogoutModal(false);
+          clearAuthSession();
           onLogout?.();
         }}
       />

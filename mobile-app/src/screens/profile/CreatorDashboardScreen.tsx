@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, ChevronRight, Contrast } from 'lucide-react-native';
 import { colors } from '../../theme';
+import ReelInsightsScreen from '../reels/ReelInsightsScreen';
 
 interface CreatorDashboardScreenProps {
   onBack?: () => void;
@@ -44,6 +46,7 @@ export default function CreatorDashboardScreen({
   onBack,
   onOpenContent,
 }: CreatorDashboardScreenProps) {
+  const [showReelInsights, setShowReelInsights] = useState(false);
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* Header */}
@@ -153,7 +156,44 @@ export default function CreatorDashboardScreen({
             );
           })}
         </View>
+
+        <TouchableOpacity
+          style={{
+            marginTop: 14,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: '#FCF2EB',
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 12,
+            paddingHorizontal: 14,
+            paddingVertical: 14,
+          }}
+          onPress={() => setShowReelInsights(true)}
+          activeOpacity={0.8}
+        >
+          <View>
+            <Text style={styles.contentTitle}>Reel Insights</Text>
+            <Text style={styles.contentMeta}>
+              View live likes, comments &amp; reel engagement
+            </Text>
+          </View>
+          <ChevronRight
+            color={colors.textSecondary}
+            size={18}
+            strokeWidth={2}
+          />
+        </TouchableOpacity>
       </ScrollView>
+
+      <Modal
+        visible={showReelInsights}
+        animationType="slide"
+        onRequestClose={() => setShowReelInsights(false)}
+      >
+        <ReelInsightsScreen onBack={() => setShowReelInsights(false)} />
+      </Modal>
     </SafeAreaView>
   );
 }

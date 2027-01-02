@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -11,6 +12,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, MailCheck, Moon } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import AppToast from '../../components/AppToast';
 
 interface VerifyOtpScreenProps {
   contact?: string;
@@ -32,7 +35,60 @@ export default function VerifyOtpScreen({
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(0);
   const [secondsLeft, setSecondsLeft] = useState(42);
-  const inputRefs = useRef<Array<TextInput | null>>([]);
+  const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [error, setError] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
+  const inputRefs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
+
+  const handleResend = async () => {
+    if (resending || !contact) return;
+    setResending(true);
+    setError('');
+    try {
+      await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: contact.trim().toLowerCase() }),
+      });
+      setDigits(['', '', '', '', '', '']);
+      setSecondsLeft(42);
+      setToastMsg('New verification code sent.');
+      inputRefs.current[0]?.focus();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not resend code.'
+      );
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const handleVerify = async () => {
+    const code = digits.join('');
+    if (code.length !== OTP_LENGTH) {
+      setError('Please enter the complete 6-digit verification code.');
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: contact.trim().toLowerCase(),
+          otp: code,
+        }),
+      });
+      onVerify?.(code);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Invalid verification code.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -71,6 +127,11 @@ export default function VerifyOtpScreen({
 
   return (
     <SafeAreaView style={styles.container}>
+      <AppToast
+        visible={Boolean(toastMsg)}
+        message={toastMsg}
+        onDismiss={() => setToastMsg('')}
+      />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -151,10 +212,13 @@ export default function VerifyOtpScreen({
               <Text style={styles.resendTimer}>Resend in {formattedTime}</Text>
             ) : (
               <TouchableOpacity
-                onPress={() => setSecondsLeft(42)}
+                onPress={handleResend}
+                disabled={resending}
                 activeOpacity={0.7}
               >
-                <Text style={styles.linkText}>Resend code</Text>
+                <Text style={styles.linkText}>
+                  {resending ? 'Sending...' : 'Resend code'}
+                </Text>
               </TouchableOpacity>
             )}
 
@@ -166,13 +230,20 @@ export default function VerifyOtpScreen({
             </TouchableOpacity>
           </View>
 
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
           {/* Verify Button */}
           <TouchableOpacity
-            style={styles.verifyButton}
-            onPress={() => onVerify?.(digits.join(''))}
+            style={[styles.verifyButton, loading && { opacity: 0.7 }]}
+            onPress={handleVerify}
+            disabled={loading}
             activeOpacity={0.85}
           >
-            <Text style={styles.verifyText}>Verify &amp; continue</Text>
+            {loading ? (
+              <ActivityIndicator color={colors.buttonText} size="small" />
+            ) : (
+              <Text style={styles.verifyText}>Verify &amp; continue</Text>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -298,6 +369,12 @@ const styles = StyleSheet.create({
   verifyText: {
     ...typography.button,
     color: colors.buttonText,
+  },
+  errorText: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.error,
+    textAlign: 'center',
   },
   footer: {
     alignItems: 'center',

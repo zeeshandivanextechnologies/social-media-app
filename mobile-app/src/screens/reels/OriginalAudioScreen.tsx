@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Modal,
+  Platform,
   ScrollView,
+  Share as RNShare,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,6 +16,8 @@ import {
   ArrowLeft,
   Bookmark,
   Contrast,
+  Film,
+  Music,
   Pause,
   Play,
   Share,
@@ -19,24 +25,46 @@ import {
   Video,
 } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
-
-const REEL_ITEMS = [
-  { id: '1', views: '24.8k', original: true, image: require('../../../assets/feed_02.png') },
-  { id: '2', views: '8.1k', original: false, image: require('../../../assets/onboarding_03.png') },
-  { id: '3', views: '5.3k', original: false, image: require('../../../assets/feed_01.png') },
-  { id: '4', views: '3.2k', original: false, image: require('../../../assets/feed_01.png') },
-  { id: '5', views: '1.9k', original: false, image: require('../../../assets/feed_02.png') },
-  { id: '6', views: '1.4k', original: false, image: require('../../../assets/onboarding_03.png') },
-];
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import SaveAudioScreen from './SaveAudioScreen';
 
 interface OriginalAudioScreenProps {
+  audioTitle?: string;
+  creatorUsername?: string;
+  coverUri?: string | null;
+  durationLabel?: string;
+  sourceReelId?: string;
   onBack?: () => void;
   onViewCreator?: () => void;
   onOpenReel?: () => void;
   onUseAudio?: () => void;
 }
 
+interface DynamicOriginalReel {
+  id: string;
+  mediaUri: string;
+  isVideo: boolean;
+  likesCount: number;
+  isOriginal: boolean;
+}
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
+
 export default function OriginalAudioScreen({
+  audioTitle = 'Original Audio',
+  creatorUsername = 'creator',
+  coverUri = null,
+  durationLabel = '0:30',
+  sourceReelId,
   onBack,
   onViewCreator,
   onOpenReel,
@@ -44,6 +72,126 @@ export default function OriginalAudioScreen({
 }: OriginalAudioScreenProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const audioKey = sourceReelId ? `original:${sourceReelId}` : `original:${creatorUsername}:${audioTitle}`;
+
+  useEffect(() => {
+    let active = true;
+    const checkSaved = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        if (!email) return;
+        const res = await apiRequest<{ isSaved: boolean }>(
+          `/api/posts/saved-audio?email=${encodeURIComponent(email)}&audioKey=${encodeURIComponent(audioKey)}`
+        );
+        if (active && res.data) {
+          setIsSaved(Boolean(res.data.isSaved));
+        }
+      } catch {
+        // ignore
+      }
+    };
+    checkSaved();
+    return () => {
+      active = false;
+    };
+  }, [audioKey]);
+
+  const handleSavePermanent = async () => {
+    setIsSaved(true);
+    setShowSaveModal(false);
+    try {
+      const email = getAuthSession().email || getAuthSession().user?.email || '';
+      if (!email) return;
+      await apiRequest('/api/posts/saved-audio', {
+        method: 'POST',
+        body: JSON.stringify({
+          email,
+          audioKey,
+          title: audioTitle,
+          artistName: `@${creatorUsername}`,
+          coverUri,
+          duration: durationLabel,
+        }),
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleUnsavePermanent = async () => {
+    setIsSaved(false);
+    try {
+      const email = getAuthSession().email || getAuthSession().user?.email || '';
+      if (!email) return;
+      await apiRequest(
+        `/api/posts/saved-audio?email=${encodeURIComponent(email)}&audioKey=${encodeURIComponent(audioKey)}`,
+        { method: 'DELETE' }
+      );
+    } catch {
+      // ignore
+    }
+  };
+  const [reels, setReels] = useState<DynamicOriginalReel[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        const query = email ? `?email=${encodeURIComponent(email)}` : '';
+        const res = await apiRequest<{
+          posts: Array<{
+            id: string;
+            type?: string;
+            imageUrl: string;
+            imageUrls?: string[];
+            likesCount?: number;
+          }>;
+        }>(`/api/posts${query}`);
+        if (!active) return;
+        const list = res.data?.posts || [];
+        const mapped: DynamicOriginalReel[] = [];
+        for (const p of list) {
+          let uri = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+          if (uri && uri.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(uri) as {
+                remix?: boolean;
+                mediaUri?: string;
+                coverUri?: string;
+              };
+              if (parsed.coverUri) uri = parsed.coverUri;
+              else if (parsed.mediaUri) uri = parsed.mediaUri;
+            } catch {
+              // ignore
+            }
+          }
+          if (!uri || uri.startsWith('blob:')) continue;
+          const isVid = isVideoUri(uri);
+          if (isVid || p.type === 'reel') {
+            mapped.push({
+              id: p.id,
+              mediaUri: uri,
+              isVideo: isVid,
+              likesCount: p.likesCount ?? 0,
+              isOriginal: sourceReelId ? p.id === sourceReelId : mapped.length === 0,
+            });
+          }
+        }
+        setReels(mapped);
+      } catch {
+        // leave empty on error
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [sourceReelId]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -70,6 +218,11 @@ export default function OriginalAudioScreen({
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconButton}
+            onPress={() => {
+              RNShare.share({
+                message: `Check out "${audioTitle}" by @${creatorUsername} on Kanso!`,
+              }).catch(() => {});
+            }}
             activeOpacity={0.7}
             accessibilityLabel="Share audio"
           >
@@ -91,11 +244,26 @@ export default function OriginalAudioScreen({
               onPress={() => setIsPlaying((prev) => !prev)}
               activeOpacity={0.85}
             >
-              <Image
-                source={require('../../../assets/user_04.jpg')}
-                style={styles.coverImage}
-                resizeMode="cover"
-              />
+              {coverUri ? (
+                <Image
+                  source={{ uri: coverUri }}
+                  style={styles.coverImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.coverImage,
+                    {
+                      backgroundColor: '#2A231F',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
+                >
+                  <Music color="#FFFFFF" size={24} strokeWidth={1.75} />
+                </View>
+              )}
               <View style={styles.playOverlay}>
                 {isPlaying ? (
                   <Pause color="#FFFFFF" size={18} strokeWidth={2.4} />
@@ -109,9 +277,12 @@ export default function OriginalAudioScreen({
               <View style={styles.originalPill}>
                 <Text style={styles.originalPillText}>Original Sound</Text>
               </View>
-              <Text style={styles.audioTitle}>Kyoto Morning Steps</Text>
-              <Text style={styles.audioMeta}>
-                by @sophia.studio · 1,240 reels
+              <Text style={styles.audioTitle} numberOfLines={1}>
+                {audioTitle}
+              </Text>
+              <Text style={styles.audioMeta} numberOfLines={1}>
+                by @{creatorUsername} · {reels.length}{' '}
+                {reels.length === 1 ? 'reel' : 'reels'}
               </Text>
             </View>
           </View>
@@ -119,7 +290,13 @@ export default function OriginalAudioScreen({
           <View style={styles.heroActions}>
             <TouchableOpacity
               style={styles.outlineBtn}
-              onPress={() => setIsSaved((prev) => !prev)}
+              onPress={() => {
+                if (isSaved) {
+                  handleUnsavePermanent();
+                } else {
+                  setShowSaveModal(true);
+                }
+              }}
               activeOpacity={0.8}
             >
               <Bookmark
@@ -147,34 +324,72 @@ export default function OriginalAudioScreen({
         {/* Section Header */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionLabel}>REELS USING THIS AUDIO</Text>
-          <Text style={styles.durationText}>0:18</Text>
+          <Text style={styles.durationText}>{durationLabel}</Text>
         </View>
 
         {/* 3-Column Portrait Grid */}
-        <View style={styles.grid}>
-          {REEL_ITEMS.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.gridItem}
-              onPress={onOpenReel}
-              activeOpacity={0.85}
-            >
-              <Image
-                source={item.image}
-                style={styles.gridImage}
-                resizeMode="cover"
-              />
-              {item.original && (
-                <View style={styles.origBadge}>
-                  <Text style={styles.origBadgeText}>Original</Text>
+        {loading ? (
+          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : reels.length === 0 ? (
+          <View style={{ paddingVertical: 40, alignItems: 'center', gap: 8 }}>
+            <Film color={colors.textSecondary} size={28} strokeWidth={1.6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              No reels using this audio yet
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.grid}>
+            {reels.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.gridItem}
+                onPress={onOpenReel}
+                activeOpacity={0.85}
+              >
+                {item.isVideo && Platform.OS === 'web' ? (
+                  React.createElement('video', {
+                    src: item.mediaUri,
+                    muted: true,
+                    playsInline: true,
+                    style: {
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      backgroundColor: '#1F1B17',
+                    },
+                  })
+                ) : item.isVideo ? (
+                  <View
+                    style={{
+                      flex: 1,
+                      backgroundColor: '#1F1B17',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Film color="#FFFFFF" size={26} strokeWidth={1.7} />
+                  </View>
+                ) : (
+                  <Image
+                    source={{ uri: item.mediaUri }}
+                    style={styles.gridImage}
+                    resizeMode="cover"
+                  />
+                )}
+                {item.isOriginal && (
+                  <View style={styles.origBadge}>
+                    <Text style={styles.origBadgeText}>Original</Text>
+                  </View>
+                )}
+                <View style={styles.viewsBadge}>
+                  <Text style={styles.viewsText}>{item.likesCount}</Text>
                 </View>
-              )}
-              <View style={styles.viewsBadge}>
-                <Text style={styles.viewsText}>{item.views}</Text>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </ScrollView>
 
       {/* Footer CTA */}
@@ -188,6 +403,24 @@ export default function OriginalAudioScreen({
           <Text style={styles.useBtnText}>Use Original Audio</Text>
         </TouchableOpacity>
       </View>
+
+      <Modal
+        visible={showSaveModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowSaveModal(false)}
+      >
+        <SaveAudioScreen
+          audioTitle={audioTitle}
+          artistName={`@${creatorUsername}`}
+          durationLabel={durationLabel}
+          coverUri={coverUri}
+          backgroundUri={coverUri}
+          onClose={() => setShowSaveModal(false)}
+          onDone={handleSavePermanent}
+          onViewSaved={handleSavePermanent}
+        />
+      </Modal>
     </SafeAreaView>
   );
 }

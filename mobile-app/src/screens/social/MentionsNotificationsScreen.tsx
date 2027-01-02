@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,16 +10,71 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast } from 'lucide-react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { ArrowLeft, AtSign, Contrast, User } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 type TabKey = 'all' | 'stories' | 'comments';
+
+interface MentionItem {
+  id: string;
+  postId: string;
+  category: Exclude<TabKey, 'all'>;
+  actorId?: string;
+  actor: string;
+  text: string;
+  time: string;
+  avatarUrl: string | null;
+  thumbUri: string | null;
+  thumbIsVideo: boolean;
+}
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
+
+function formatRelativeTime(iso?: string): string {
+  if (!iso) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'now';
+  const m = Math.floor(diffSec / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  return `${Math.floor(h / 24)}d`;
+}
+
+function ThumbVideoPreview({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.muted = true;
+    p.loop = true;
+    p.pause();
+  });
+
+  return (
+    <VideoView
+      style={styles.thumb}
+      player={player}
+      contentFit="cover"
+      surfaceType="textureView"
+      nativeControls={false}
+    />
+  );
+}
 
 interface MentionsNotificationsScreenProps {
   onBack?: () => void;
   onAddToStory?: () => void;
-  onOpenProfile?: () => void;
-  onOpenPost?: () => void;
+  onOpenProfile?: (userId?: string) => void;
+  onOpenPost?: (postId?: string) => void;
   onToggleTheme?: () => void;
 }
 
@@ -29,10 +86,86 @@ export default function MentionsNotificationsScreen({
   onToggleTheme,
 }: MentionsNotificationsScreenProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('all');
+  const [items, setItems] = useState<MentionItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const myHandle = (getAuthSession().user?.username || 'user').toLowerCase();
 
-  const showStoryRow = activeTab === 'all' || activeTab === 'stories';
-  const showCommentRow = activeTab === 'all' || activeTab === 'comments';
-  const showTagRow = activeTab === 'all';
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        const query = email ? `?email=${encodeURIComponent(email)}` : '';
+        const res = await apiRequest<{
+          posts: Array<{
+            id: string;
+            type?: string;
+            caption?: string | null;
+            imageUrl: string;
+            imageUrls?: string[];
+            createdAt?: string;
+            author?: {
+              id?: string;
+              username?: string | null;
+              fullName?: string | null;
+              avatarUrl?: string | null;
+            } | null;
+          }>;
+        }>(`/api/posts${query}`);
+        if (!active) return;
+        const posts = res.data?.posts || [];
+        const mentionNeedle = `@${myHandle}`;
+        const matched: MentionItem[] = [];
+        for (const p of posts) {
+          const cap = (p.caption || '').toLowerCase();
+          if (!cap.includes(mentionNeedle) && !cap.includes('@')) continue;
+          let uri = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+          if (uri && uri.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(uri) as { coverUri?: string; mediaUri?: string };
+              if (parsed.coverUri) uri = parsed.coverUri;
+              else if (parsed.mediaUri) uri = parsed.mediaUri;
+            } catch {
+              // ignore
+            }
+          }
+          const isStory = p.type === 'story';
+          matched.push({
+            id: p.id,
+            postId: p.id,
+            category: isStory ? 'stories' : 'comments',
+            actorId: p.author?.id,
+            actor: p.author?.username || p.author?.fullName || 'user',
+            text: p.caption || `mentioned @${myHandle}`,
+            time: formatRelativeTime(p.createdAt),
+            avatarUrl:
+              p.author?.avatarUrl && !p.author.avatarUrl.startsWith('blob:')
+                ? p.author.avatarUrl
+                : null,
+            thumbUri: uri && !uri.startsWith('blob:') ? uri : null,
+            thumbIsVideo: uri ? isVideoUri(uri) : false,
+          });
+        }
+        setItems(matched);
+      } catch {
+        // leave empty
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [myHandle]);
+
+  const visibleItems = useMemo(
+    () =>
+      activeTab === 'all'
+        ? items
+        : items.filter((i) => i.category === activeTab),
+    [activeTab, items]
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -92,97 +225,108 @@ export default function MentionsNotificationsScreen({
         </View>
 
         {/* Mentions List */}
-        <View style={styles.card}>
-          {showStoryRow && (
-            <View style={styles.row}>
-              <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.8}>
-                <Image
-                  source={require('../../../assets/user_04.jpg')}
-                  style={styles.avatar}
-                  resizeMode="cover"
-                />
-              </TouchableOpacity>
-
-              <View style={styles.bodyCol}>
-                <Text style={styles.rowText}>
-                  <Text style={styles.bold}>sophia.studio</Text> mentioned{' '}
-                  <Text style={styles.mention}>@alex.morgan</Text> in her story.{' '}
-                  <Text style={styles.timeText}>25m</Text>
-                </Text>
+        {loading ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : visibleItems.length === 0 ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center', gap: 8 }}>
+            <AtSign color={colors.textSecondary} size={28} strokeWidth={1.6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              No mentions or tags yet
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            {visibleItems.map((item, idx) => (
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.row, idx > 0 && styles.rowDivider]}
+                onPress={() => onOpenPost?.(item.postId)}
+                activeOpacity={0.75}
+              >
                 <TouchableOpacity
-                  style={styles.storyBtn}
-                  onPress={onAddToStory}
+                  onPress={() => onOpenProfile?.(item.actorId)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.storyBtnText}>Add to Your Story</Text>
+                  {item.avatarUrl ? (
+                    <Image
+                      source={{ uri: item.avatarUrl }}
+                      style={styles.avatar}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.avatar,
+                        {
+                          backgroundColor: '#2A231F',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        },
+                      ]}
+                    >
+                      <User color="#FFFFFF" size={18} strokeWidth={2} />
+                    </View>
+                  )}
                 </TouchableOpacity>
-              </View>
 
-              <TouchableOpacity onPress={onAddToStory} activeOpacity={0.85}>
-                <Image
-                  source={require('../../../assets/feed_02.png')}
-                  style={styles.thumb}
-                  resizeMode="cover"
-                />
+                <View style={styles.bodyCol}>
+                  <Text style={styles.rowText}>
+                    <Text style={styles.bold}>{item.actor}</Text>{' '}
+                    {item.text}{' '}
+                    {item.time ? (
+                      <Text style={styles.timeText}>{item.time}</Text>
+                    ) : null}
+                  </Text>
+                  {item.category === 'stories' ? (
+                    <TouchableOpacity
+                      style={styles.storyBtn}
+                      onPress={onAddToStory}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.storyBtnText}>Add to Your Story</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                {item.thumbUri ? (
+                  item.thumbIsVideo && Platform.OS === 'web' ? (
+                    React.createElement('video', {
+                      src: item.thumbUri,
+                      muted: true,
+                      playsInline: true,
+                      style: {
+                        width: 44,
+                        height: 44,
+                        borderRadius: 8,
+                        objectFit: 'cover',
+                        backgroundColor: '#F6ECE6',
+                      },
+                    })
+                  ) : item.thumbIsVideo ? (
+                    <View
+                      style={[
+                        styles.thumb,
+                        { overflow: 'hidden', backgroundColor: '#F6ECE6' },
+                      ]}
+                    >
+                      <ThumbVideoPreview uri={item.thumbUri} />
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri: item.thumbUri }}
+                      style={styles.thumb}
+                      resizeMode="cover"
+                    />
+                  )
+                ) : (
+                  <View style={[styles.thumb, { backgroundColor: '#F6ECE6' }]} />
+                )}
               </TouchableOpacity>
-            </View>
-          )}
-
-          {showCommentRow && (
-            <TouchableOpacity
-              style={[styles.row, showStoryRow && styles.rowDivider]}
-              onPress={onOpenPost}
-              activeOpacity={0.75}
-            >
-              <Image
-                source={require('../../../assets/user_03.jpg')}
-                style={styles.avatar}
-                resizeMode="cover"
-              />
-              <View style={styles.bodyCol}>
-                <Text style={styles.rowText}>
-                  <Text style={styles.bold}>daniel.roast</Text> mentioned{' '}
-                  <Text style={styles.mention}>@alex.morgan</Text> in a comment:
-                  &quot;Bring your 35mm!&quot;{' '}
-                  <Text style={styles.timeText}>1h</Text>
-                </Text>
-              </View>
-              <Image
-                source={require('../../../assets/onboarding_03.png')}
-                style={styles.thumb}
-                resizeMode="cover"
-              />
-            </TouchableOpacity>
-          )}
-
-          {showTagRow && (
-            <TouchableOpacity
-              style={[
-                styles.row,
-                (showStoryRow || showCommentRow) && styles.rowDivider,
-              ]}
-              onPress={onOpenPost}
-              activeOpacity={0.75}
-            >
-              <Image
-                source={require('../../../assets/user_02.jpg')}
-                style={styles.avatar}
-                resizeMode="cover"
-              />
-              <View style={styles.bodyCol}>
-                <Text style={styles.rowText}>
-                  <Text style={styles.bold}>olivia.m</Text> tagged you in a
-                  photo from Kyoto. <Text style={styles.timeText}>1d</Text>
-                </Text>
-              </View>
-              <Image
-                source={require('../../../assets/feed_01.png')}
-                style={styles.thumb}
-                resizeMode="cover"
-              />
-            </TouchableOpacity>
-          )}
-        </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

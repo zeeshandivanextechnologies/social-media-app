@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
-  ImageSourcePropType,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,54 +10,69 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast } from 'lucide-react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { ArrowLeft, Contrast, MessageCircle, User } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 interface CommentNotif {
   id: string;
+  postId: string;
+  actorId: string;
   actor: string;
   action: string;
   quote: string;
   time: string;
-  avatar: ImageSourcePropType;
-  thumb: ImageSourcePropType;
+  avatarUrl: string | null;
+  thumbUri: string | null;
+  thumbIsVideo: boolean;
+  isLiked: boolean;
 }
 
-const COMMENTS: CommentNotif[] = [
-  {
-    id: '1',
-    actor: 'daniel.roast',
-    action: 'commented on your post:',
-    quote: '"Which 35mm film stock did you shoot this on?"',
-    time: '18m',
-    avatar: require('../../../assets/user_03.jpg'),
-    thumb: require('../../../assets/feed_01.png'),
-  },
-  {
-    id: '2',
-    actor: 'sophia.studio',
-    action: 'replied to your comment:',
-    quote: '"Totally agree, the natural light here is unmatched."',
-    time: '2h',
-    avatar: require('../../../assets/user_04.jpg'),
-    thumb: require('../../../assets/feed_02.png'),
-  },
-  {
-    id: '3',
-    actor: 'olivia.m',
-    action: 'commented on your Reel:',
-    quote: '"Saving this route for next Sunday!"',
-    time: '1d',
-    avatar: require('../../../assets/user_02.jpg'),
-    thumb: require('../../../assets/onboarding_03.png'),
-  },
-];
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
+
+function formatRelativeTime(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'now';
+  const m = Math.floor(diffSec / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  return `${Math.floor(h / 24)}d`;
+}
+
+function ThumbVideoPreview({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.muted = true;
+    p.loop = true;
+    p.pause();
+  });
+
+  return (
+    <VideoView
+      style={styles.thumb}
+      player={player}
+      contentFit="cover"
+      surfaceType="textureView"
+      nativeControls={false}
+    />
+  );
+}
 
 interface CommentsNotificationsScreenProps {
   onBack?: () => void;
-  onReply?: () => void;
-  onOpenProfile?: () => void;
-  onOpenPost?: () => void;
+  onReply?: (postId?: string) => void;
+  onOpenProfile?: (userId?: string) => void;
+  onOpenPost?: (postId?: string) => void;
   onToggleTheme?: () => void;
 }
 
@@ -67,12 +83,93 @@ export default function CommentsNotificationsScreen({
   onOpenPost,
   onToggleTheme,
 }: CommentsNotificationsScreenProps) {
-  const [likedIds, setLikedIds] = useState<string[]>([]);
+  const [items, setItems] = useState<CommentNotif[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const toggleLike = (id: string) => {
-    setLikedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        if (!email) {
+          setItems([]);
+          return;
+        }
+        const res = await apiRequest<{
+          items: Array<{
+            id: string;
+            postId: string;
+            postType: string;
+            text: string;
+            imageUrl: string;
+            createdAt: string;
+            isLiked: boolean;
+            actor: { id: string; username: string; avatarUrl: string | null };
+          }>;
+        }>(`/api/posts/comments-notifications?email=${encodeURIComponent(email)}`);
+        if (!active) return;
+        const mapped: CommentNotif[] = (res.data?.items || []).map((row) => {
+          let uri = row.imageUrl || '';
+          if (uri.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(uri) as { coverUri?: string; mediaUri?: string };
+              if (parsed.coverUri) uri = parsed.coverUri;
+              else if (parsed.mediaUri) uri = parsed.mediaUri;
+            } catch {
+              // ignore
+            }
+          }
+          const isReel = row.postType === 'reel' || (uri ? isVideoUri(uri) : false);
+          return {
+            id: row.id,
+            postId: row.postId,
+            actorId: row.actor.id,
+            actor: row.actor.username || 'user',
+            action: isReel ? 'commented on your Reel:' : 'commented on your post:',
+            quote: `"${row.text}"`,
+            time: formatRelativeTime(row.createdAt),
+            avatarUrl:
+              row.actor.avatarUrl && !row.actor.avatarUrl.startsWith('blob:')
+                ? row.actor.avatarUrl
+                : null,
+            thumbUri: uri && !uri.startsWith('blob:') ? uri : null,
+            thumbIsVideo: uri ? isVideoUri(uri) : false,
+            isLiked: Boolean(row.isLiked),
+          };
+        });
+        setItems(mapped);
+      } catch {
+        // leave empty
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleLike = async (commentId: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === commentId ? { ...item, isLiked: !item.isLiked } : item
+      )
     );
+    if (!email) return;
+    try {
+      await apiRequest(`/api/posts/comments/${commentId}/like`, {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+    } catch {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === commentId ? { ...item, isLiked: !item.isLiked } : item
+        )
+      );
+    }
   };
 
   return (
@@ -107,24 +204,55 @@ export default function CommentsNotificationsScreen({
       >
         <Text style={styles.sectionLabel}>RECENT COMMENTS</Text>
 
-        <View style={styles.card}>
-          {COMMENTS.map((item, index) => {
-            const isLiked = likedIds.includes(item.id);
-            return (
+        {loading ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : items.length === 0 ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center', gap: 8 }}>
+            <MessageCircle color={colors.textSecondary} size={28} strokeWidth={1.6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              No comments yet
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            {items.map((item, index) => (
               <View
                 key={item.id}
                 style={[styles.row, index > 0 && styles.rowDivider]}
               >
-                <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.8}>
-                  <Image
-                    source={item.avatar}
-                    style={styles.avatar}
-                    resizeMode="cover"
-                  />
+                <TouchableOpacity
+                  onPress={() => onOpenProfile?.(item.actorId)}
+                  activeOpacity={0.8}
+                >
+                  {item.avatarUrl ? (
+                    <Image
+                      source={{ uri: item.avatarUrl }}
+                      style={styles.avatar}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.avatar,
+                        {
+                          backgroundColor: '#2A231F',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        },
+                      ]}
+                    >
+                      <User color="#FFFFFF" size={18} strokeWidth={2} />
+                    </View>
+                  )}
                 </TouchableOpacity>
 
                 <View style={styles.bodyCol}>
-                  <TouchableOpacity onPress={onOpenPost} activeOpacity={0.75}>
+                  <TouchableOpacity
+                    onPress={() => onOpenPost?.(item.postId)}
+                    activeOpacity={0.75}
+                  >
                     <Text style={styles.rowText}>
                       <Text style={styles.bold}>{item.actor}</Text>{' '}
                       {item.action} {item.quote}{' '}
@@ -133,7 +261,10 @@ export default function CommentsNotificationsScreen({
                   </TouchableOpacity>
 
                   <View style={styles.actionsRow}>
-                    <TouchableOpacity onPress={onReply} activeOpacity={0.7}>
+                    <TouchableOpacity
+                      onPress={() => onReply?.(item.postId)}
+                      activeOpacity={0.7}
+                    >
                       <Text style={styles.replyText}>Reply</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -143,26 +274,57 @@ export default function CommentsNotificationsScreen({
                       <Text
                         style={[
                           styles.likeText,
-                          isLiked && styles.likeTextActive,
+                          item.isLiked && styles.likeTextActive,
                         ]}
                       >
-                        {isLiked ? 'Liked' : 'Like'}
+                        {item.isLiked ? 'Liked' : 'Like'}
                       </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                <TouchableOpacity onPress={onOpenPost} activeOpacity={0.85}>
-                  <Image
-                    source={item.thumb}
-                    style={styles.thumb}
-                    resizeMode="cover"
-                  />
+                <TouchableOpacity
+                  onPress={() => onOpenPost?.(item.postId)}
+                  activeOpacity={0.85}
+                >
+                  {item.thumbUri ? (
+                    item.thumbIsVideo && Platform.OS === 'web' ? (
+                      React.createElement('video', {
+                        src: item.thumbUri,
+                        muted: true,
+                        playsInline: true,
+                        style: {
+                          width: 44,
+                          height: 44,
+                          borderRadius: 8,
+                          objectFit: 'cover',
+                          backgroundColor: '#F6ECE6',
+                        },
+                      })
+                    ) : item.thumbIsVideo ? (
+                      <View
+                        style={[
+                          styles.thumb,
+                          { overflow: 'hidden', backgroundColor: '#F6ECE6' },
+                        ]}
+                      >
+                        <ThumbVideoPreview uri={item.thumbUri} />
+                      </View>
+                    ) : (
+                      <Image
+                        source={{ uri: item.thumbUri }}
+                        style={styles.thumb}
+                        resizeMode="cover"
+                      />
+                    )
+                  ) : (
+                    <View style={[styles.thumb, { backgroundColor: '#F6ECE6' }]} />
+                  )}
                 </TouchableOpacity>
               </View>
-            );
-          })}
-        </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

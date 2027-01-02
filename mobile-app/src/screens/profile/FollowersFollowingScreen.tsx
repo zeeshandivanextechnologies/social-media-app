@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -9,9 +10,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast, Search } from 'lucide-react-native';
+import { ArrowLeft, Contrast, Search, User } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
 import RemoveFollowerModal from '../../components/RemoveFollowerModal';
+import AppToast, { ToastType } from '../../components/AppToast';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 interface FollowersFollowingScreenProps {
   initialTab?: 'followers' | 'following';
@@ -20,29 +24,28 @@ interface FollowersFollowingScreenProps {
   onToggleTheme?: () => void;
 }
 
-const INITIAL_FOLLOWERS = [
-  {
-    id: '1',
-    name: 'Sophia Wilson',
-    handle: '@sophia.studio',
-    avatar: require('../../../assets/user_04.jpg'),
-    action: 'remove' as const,
-  },
-  {
-    id: '2',
-    name: 'Daniel Smith',
-    handle: '@daniel.roast',
-    avatar: require('../../../assets/user_03.jpg'),
-    action: 'followBack' as const,
-  },
-  {
-    id: '3',
-    name: 'Olivia Martin',
-    handle: '@olivia.m',
-    avatar: require('../../../assets/user_02.jpg'),
-    action: 'remove' as const,
-  },
-];
+interface ConnectionUser {
+  id: string;
+  fullName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  isVerified?: boolean;
+  isFollowingBack?: boolean;
+  isFollowing?: boolean;
+}
+
+interface ConnectionsResponse {
+  user: {
+    id: string;
+    username: string | null;
+    fullName: string;
+    email: string;
+  };
+  followers: ConnectionUser[];
+  following: ConnectionUser[];
+  followersCount: number;
+  followingCount: number;
+}
 
 export default function FollowersFollowingScreen({
   initialTab = 'followers',
@@ -50,30 +53,158 @@ export default function FollowersFollowingScreen({
   onOpenProfile,
   onToggleTheme,
 }: FollowersFollowingScreenProps) {
+  const session = getAuthSession();
   const [activeTab, setActiveTab] = useState<'followers' | 'following'>(
     initialTab
   );
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [users, setUsers] = useState(INITIAL_FOLLOWERS);
-  const [selectedToRemove, setSelectedToRemove] = useState<(typeof INITIAL_FOLLOWERS)[number] | null>(null);
-
-  const filtered = users.filter(
-    (u) =>
-      u.name.toLowerCase().includes(query.toLowerCase()) ||
-      u.handle.toLowerCase().includes(query.toLowerCase())
+  const [loading, setLoading] = useState(true);
+  const [headerHandle, setHeaderHandle] = useState(
+    session.user?.username || session.user?.fullName || 'Profile'
   );
+  const [followers, setFollowers] = useState<ConnectionUser[]>([]);
+  const [following, setFollowing] = useState<ConnectionUser[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedToRemove, setSelectedToRemove] =
+    useState<ConnectionUser | null>(null);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
 
-  const handleAction = (id: string, action: 'remove' | 'followBack') => {
-    if (action === 'remove') {
-      const target = users.find((u) => u.id === id) || null;
-      setSelectedToRemove(target);
-    } else {
-      setUsers((prev) =>
-        prev.map((u) => (u.id === id ? { ...u, action: 'remove' } : u))
+  const showToast = (message: string, type: ToastType = 'info') => {
+    setToast({ visible: true, message, type });
+  };
+
+  const loadConnections = useCallback(async () => {
+    const email = getAuthSession().email || getAuthSession().user?.email;
+    if (!email) {
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await apiRequest<ConnectionsResponse>(
+        `/api/auth/connections?email=${encodeURIComponent(email)}`
       );
+      if (res.data) {
+        setHeaderHandle(
+          res.data.user.username || res.data.user.fullName || 'Profile'
+        );
+        setFollowers(res.data.followers || []);
+        setFollowing(res.data.following || []);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not load connections.';
+      showToast(msg, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadConnections();
+  }, [loadConnections]);
+
+  const activeList = activeTab === 'followers' ? followers : following;
+  const filtered = activeList.filter((u) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.fullName.toLowerCase().includes(q) ||
+      (u.username || '').toLowerCase().includes(q)
+    );
+  });
+
+  const handleToggleFollow = async (target: ConnectionUser) => {
+    const email = getAuthSession().email || getAuthSession().user?.email;
+    if (!email || busyId) return;
+
+    setBusyId(target.id);
+    try {
+      const res = await apiRequest<{ isFollowing: boolean }>(
+        '/api/auth/toggle-follow',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            followerEmail: email,
+            targetUserId: target.id,
+          }),
+        }
+      );
+
+      const nowFollowing = Boolean(res.data?.isFollowing);
+      if (activeTab === 'followers') {
+        setFollowers((prev) =>
+          prev.map((u) =>
+            u.id === target.id ? { ...u, isFollowingBack: nowFollowing } : u
+          )
+        );
+        if (nowFollowing) {
+          setFollowing((prev) =>
+            prev.some((u) => u.id === target.id)
+              ? prev
+              : [{ ...target, isFollowing: true }, ...prev]
+          );
+        } else {
+          setFollowing((prev) => prev.filter((u) => u.id !== target.id));
+        }
+      } else {
+        if (!nowFollowing) {
+          setFollowing((prev) => prev.filter((u) => u.id !== target.id));
+          setFollowers((prev) =>
+            prev.map((u) =>
+              u.id === target.id ? { ...u, isFollowingBack: false } : u
+            )
+          );
+        }
+      }
+      showToast(
+        nowFollowing
+          ? `Following @${target.username || target.fullName}`
+          : `Unfollowed @${target.username || target.fullName}`,
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to update follow status.';
+      showToast(msg, 'error');
+    } finally {
+      setBusyId(null);
     }
   };
+
+  const handleConfirmRemove = async () => {
+    const target = selectedToRemove;
+    setSelectedToRemove(null);
+    const email = getAuthSession().email || getAuthSession().user?.email;
+    if (!target || !email) return;
+
+    setBusyId(target.id);
+    try {
+      await apiRequest('/api/auth/remove-follower', {
+        method: 'POST',
+        body: JSON.stringify({
+          email,
+          targetUserId: target.id,
+        }),
+      });
+      setFollowers((prev) => prev.filter((u) => u.id !== target.id));
+      showToast('Follower removed.', 'success');
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to remove follower.';
+      showToast(msg, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const isValidAvatar = (url?: string | null) =>
+    Boolean(url && !url.startsWith('blob:'));
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -88,7 +219,7 @@ export default function FollowersFollowingScreen({
           >
             <ArrowLeft color={colors.textPrimary} size={20} strokeWidth={1.75} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>alex.morgan</Text>
+          <Text style={styles.headerTitle}>{headerHandle}</Text>
         </View>
 
         <TouchableOpacity
@@ -119,7 +250,7 @@ export default function FollowersFollowingScreen({
                 activeTab === 'followers' && styles.tabTextActive,
               ]}
             >
-              14.8K Followers
+              {followers.length} Followers
             </Text>
           </TouchableOpacity>
 
@@ -134,7 +265,7 @@ export default function FollowersFollowingScreen({
                 activeTab === 'following' && styles.tabTextActive,
               ]}
             >
-              412 Following
+              {following.length} Following
             </Text>
           </TouchableOpacity>
         </View>
@@ -163,63 +294,127 @@ export default function FollowersFollowingScreen({
         </View>
 
         {/* Users List Card */}
-        <View style={styles.card}>
-          {filtered.map((user, index) => (
-            <View
-              key={user.id}
-              style={[styles.row, index > 0 && styles.rowDivider]}
-            >
-              <TouchableOpacity
-                style={styles.userLeft}
-                onPress={onOpenProfile}
-                activeOpacity={0.75}
-              >
-                <Image
-                  source={user.avatar}
-                  style={styles.avatar}
-                  resizeMode="cover"
-                />
-                <View>
-                  <Text style={styles.userName}>{user.name}</Text>
-                  <Text style={styles.userHandle}>{user.handle}</Text>
-                </View>
-              </TouchableOpacity>
+        {loading ? (
+          <View style={styles.stateBox}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={styles.stateBox}>
+            <Text style={styles.emptyTitle}>
+              {query.trim()
+                ? 'No matching users'
+                : activeTab === 'followers'
+                ? 'No followers yet'
+                : 'Not following anyone yet'}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            {filtered.map((user, index) => {
+              const isBusy = busyId === user.id;
+              const isFollowerTab = activeTab === 'followers';
+              const showFollowBack = isFollowerTab && !user.isFollowingBack;
 
-              <TouchableOpacity
-                style={
-                  user.action === 'followBack'
-                    ? styles.followBackButton
-                    : styles.removeButton
-                }
-                onPress={() => handleAction(user.id, user.action)}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={
-                    user.action === 'followBack'
-                      ? styles.followBackText
-                      : styles.removeText
-                  }
+              return (
+                <View
+                  key={user.id}
+                  style={[styles.row, index > 0 && styles.rowDivider]}
                 >
-                  {user.action === 'followBack' ? 'Follow Back' : 'Remove'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ))}
-        </View>
+                  <TouchableOpacity
+                    style={styles.userLeft}
+                    onPress={onOpenProfile}
+                    activeOpacity={0.75}
+                  >
+                    {isValidAvatar(user.avatarUrl) ? (
+                      <Image
+                        source={{ uri: user.avatarUrl as string }}
+                        style={styles.avatar}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                        <User
+                          color={colors.textSecondary}
+                          size={20}
+                          strokeWidth={1.8}
+                        />
+                      </View>
+                    )}
+                    <View style={styles.userMeta}>
+                      <Text style={styles.userName} numberOfLines={1}>
+                        {user.fullName}
+                      </Text>
+                      <Text style={styles.userHandle} numberOfLines={1}>
+                        @{user.username || 'user'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  {isFollowerTab ? (
+                    <TouchableOpacity
+                      style={
+                        showFollowBack
+                          ? styles.followBackButton
+                          : styles.removeButton
+                      }
+                      disabled={isBusy}
+                      onPress={() =>
+                        showFollowBack
+                          ? handleToggleFollow(user)
+                          : setSelectedToRemove(user)
+                      }
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={
+                          showFollowBack
+                            ? styles.followBackText
+                            : styles.removeText
+                        }
+                      >
+                        {isBusy
+                          ? '...'
+                          : showFollowBack
+                          ? 'Follow Back'
+                          : 'Remove'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.removeButton}
+                      disabled={isBusy}
+                      onPress={() => handleToggleFollow(user)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.removeText}>
+                        {isBusy ? '...' : 'Following'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       <RemoveFollowerModal
         visible={!!selectedToRemove}
-        username={(selectedToRemove?.handle || '').replace(/^@/, '')}
-        avatar={selectedToRemove?.avatar || require('../../../assets/user_02.jpg')}
-        onConfirm={() => {
-          if (selectedToRemove) {
-            setUsers((prev) => prev.filter((u) => u.id !== selectedToRemove.id));
-          }
-          setSelectedToRemove(null);
-        }}
+        username={selectedToRemove?.username || selectedToRemove?.fullName || ''}
+        avatar={
+          isValidAvatar(selectedToRemove?.avatarUrl)
+            ? { uri: selectedToRemove?.avatarUrl as string }
+            : require('../../../assets/user_02.jpg')
+        }
+        onConfirm={handleConfirmRemove}
         onCancel={() => setSelectedToRemove(null)}
+      />
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
       />
     </SafeAreaView>
   );
@@ -336,6 +531,22 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: radius.full,
     backgroundColor: '#F6ECE6',
+  },
+  avatarPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userMeta: {
+    flex: 1,
+  },
+  stateBox: {
+    paddingVertical: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {
+    ...typography.body,
+    color: colors.textSecondary,
   },
   userName: {
     ...typography.button,

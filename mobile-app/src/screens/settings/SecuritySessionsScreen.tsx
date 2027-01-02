@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +19,13 @@ import {
   Smartphone,
 } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import {
+  getAuthSession,
+  SessionUser,
+  setAuthSession,
+} from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface SecuritySessionsScreenProps {
   onBack?: () => void;
@@ -29,8 +38,118 @@ export default function SecuritySessionsScreen({
   onOpenChangePassword,
   onOpenTwoFactor,
 }: SecuritySessionsScreenProps) {
-  const [loginAlerts, setLoginAlerts] = useState(true);
-  const [showOtherSession, setShowOtherSession] = useState(true);
+  const [user, setUser] = useState<
+    | (SessionUser & {
+        twoFactorEnabled?: boolean;
+        twoFactorMethod?: string | null;
+        cameraPermission?: boolean;
+        micPermission?: boolean;
+        notifPermission?: boolean;
+      })
+    | null
+  >(getAuthSession().user);
+  const [loading, setLoading] = useState(!getAuthSession().user);
+  const [loginAlerts, setLoginAlerts] = useState(
+    Boolean(
+      (getAuthSession().user as { notifPermission?: boolean } | null)
+        ?.notifPermission ?? false
+    )
+  );
+  const [savingAlerts, setSavingAlerts] = useState(false);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
+
+  const showToast = (message: string, type: ToastType = 'info') => {
+    setToast({ visible: true, message, type });
+  };
+
+  useEffect(() => {
+    const session = getAuthSession();
+    const headers: Record<string, string> = {};
+    if (session.accessToken) {
+      headers.Authorization = `Bearer ${session.accessToken}`;
+    }
+    const query =
+      !session.accessToken && session.email
+        ? `?email=${encodeURIComponent(session.email)}`
+        : '';
+
+    if (!session.accessToken && !session.email) {
+      setLoading(false);
+      return;
+    }
+
+    apiRequest<{
+      user: SessionUser & {
+        twoFactorEnabled?: boolean;
+        twoFactorMethod?: string | null;
+        cameraPermission?: boolean;
+        micPermission?: boolean;
+        notifPermission?: boolean;
+      };
+    }>(`/api/auth/me${query}`, { headers })
+      .then((res) => {
+        if (res.data?.user) {
+          setUser(res.data.user);
+          setLoginAlerts(Boolean(res.data.user.notifPermission));
+          setAuthSession({ user: res.data.user });
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleToggleLoginAlerts = async () => {
+    if (savingAlerts) return;
+    const email = user?.email || getAuthSession().email;
+    const nextValue = !loginAlerts;
+    setLoginAlerts(nextValue);
+
+    if (!email) return;
+    setSavingAlerts(true);
+    try {
+      await apiRequest('/api/auth/save-permissions', {
+        method: 'POST',
+        body: JSON.stringify({
+          email,
+          camera: Boolean(user?.cameraPermission),
+          microphone: Boolean(user?.micPermission),
+          notifications: nextValue,
+        }),
+      });
+      setUser((prev) =>
+        prev ? { ...prev, notifPermission: nextValue } : prev
+      );
+      showToast(
+        nextValue ? 'Login alerts enabled.' : 'Login alerts disabled.',
+        'success'
+      );
+    } catch {
+      setLoginAlerts(!nextValue);
+      showToast('Failed to update login alert setting.', 'error');
+    } finally {
+      setSavingAlerts(false);
+    }
+  };
+
+  const currentDeviceName =
+    Platform.OS === 'web'
+      ? 'Web Browser'
+      : Platform.OS === 'android'
+      ? 'Android Device'
+      : Platform.OS === 'ios'
+      ? 'iOS Device'
+      : 'Current Device';
+  const currentDeviceSub = user?.email
+    ? `${user.email} · Active now`
+    : 'Active now';
+
+  const is2faOn = Boolean(user?.twoFactorEnabled);
+  const methodLabel =
+    user?.twoFactorMethod === 'sms' ? 'SMS' : 'Authenticator App';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -61,15 +180,47 @@ export default function SecuritySessionsScreen({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {loading ? (
+          <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : (
+        <>
         {/* Status Banner */}
-        <View style={styles.statusBanner}>
-          <View style={styles.shieldCircle}>
+        <View
+          style={[
+            styles.statusBanner,
+            !is2faOn && { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' },
+          ]}
+        >
+          <View
+            style={[
+              styles.shieldCircle,
+              !is2faOn && { backgroundColor: '#B45309' },
+            ]}
+          >
             <Shield color="#FFFFFF" size={20} strokeWidth={2.2} />
           </View>
           <View style={styles.rowInfo}>
-            <Text style={styles.statusTitle}>Your account is protected</Text>
-            <Text style={styles.statusSub}>
-              2FA is enabled via Authenticator App
+            <Text
+              style={[
+                styles.statusTitle,
+                !is2faOn && { color: '#92400E' },
+              ]}
+            >
+              {is2faOn
+                ? 'Your account is protected'
+                : 'Protect your account with 2FA'}
+            </Text>
+            <Text
+              style={[
+                styles.statusSub,
+                !is2faOn && { color: '#92400E' },
+              ]}
+            >
+              {is2faOn
+                ? `2FA is enabled via ${methodLabel}`
+                : 'Two-factor authentication is currently turned off'}
             </Text>
           </View>
         </View>
@@ -84,7 +235,7 @@ export default function SecuritySessionsScreen({
           >
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Password</Text>
-              <Text style={styles.rowSubtitle}>Last changed 3 months ago</Text>
+              <Text style={styles.rowSubtitle}>Update your account password</Text>
             </View>
             <ChevronRight
               color={colors.textSecondary}
@@ -100,8 +251,16 @@ export default function SecuritySessionsScreen({
           >
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Two-Factor Authentication</Text>
-              <Text style={styles.greenSub}>
-                On · Authenticator & Backup Codes
+              <Text
+                style={
+                  is2faOn
+                    ? styles.greenSub
+                    : [styles.rowSubtitle, { color: '#B45309' }]
+                }
+              >
+                {is2faOn
+                  ? `On · ${methodLabel}`
+                  : 'Off · Tap to set up'}
               </Text>
             </View>
             <ChevronRight
@@ -113,12 +272,17 @@ export default function SecuritySessionsScreen({
 
           <TouchableOpacity
             style={styles.row}
-            onPress={() => setLoginAlerts((prev) => !prev)}
+            onPress={handleToggleLoginAlerts}
             activeOpacity={0.75}
+            disabled={savingAlerts}
           >
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Unrecognized Login Alerts</Text>
-              <Text style={styles.rowSubtitle}>Notify via email & push</Text>
+              <Text style={styles.rowSubtitle}>
+                {loginAlerts
+                  ? 'Enabled · Notify via email & push'
+                  : 'Disabled · Tap to enable'}
+              </Text>
             </View>
             <View
               style={[styles.checkbox, loginAlerts && styles.checkboxSelected]}
@@ -133,54 +297,36 @@ export default function SecuritySessionsScreen({
         {/* WHERE YOU'RE LOGGED IN */}
         <View style={[styles.sectionHeaderRow, styles.sectionGap]}>
           <Text style={styles.sectionLabel}>WHERE YOU'RE LOGGED IN</Text>
-          {showOtherSession && (
-            <TouchableOpacity
-              onPress={() => setShowOtherSession(false)}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.logoutOthersText}>Log out others</Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         <View style={styles.sessionsList}>
           <View style={styles.sessionCardCurrent}>
-            <Smartphone color={colors.primary} size={22} strokeWidth={1.9} />
+            {Platform.OS === 'web' ? (
+              <Laptop color={colors.primary} size={22} strokeWidth={1.9} />
+            ) : (
+              <Smartphone color={colors.primary} size={22} strokeWidth={1.9} />
+            )}
             <View style={styles.rowInfo}>
               <View style={styles.deviceRow}>
-                <Text style={styles.rowTitle}>iPhone 15 Pro</Text>
+                <Text style={styles.rowTitle}>{currentDeviceName}</Text>
                 <View style={styles.thisDevicePill}>
                   <Text style={styles.thisDeviceText}>This device</Text>
                 </View>
               </View>
-              <Text style={styles.rowSubtitle}>
-                San Francisco, CA · Active now
-              </Text>
+              <Text style={styles.rowSubtitle}>{currentDeviceSub}</Text>
             </View>
           </View>
-
-          {showOtherSession && (
-            <View style={styles.sessionCard}>
-              <Laptop
-                color={colors.textSecondary}
-                size={22}
-                strokeWidth={1.9}
-              />
-              <View style={styles.rowInfo}>
-                <Text style={styles.rowTitle}>MacBook Pro · Chrome</Text>
-                <Text style={styles.rowSubtitle}>Kyoto, Japan · 2h ago</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.signOutBtn}
-                onPress={() => setShowOtherSession(false)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.signOutText}>Sign out</Text>
-              </TouchableOpacity>
-            </View>
-          )}
         </View>
+          </>
+        )}
       </ScrollView>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

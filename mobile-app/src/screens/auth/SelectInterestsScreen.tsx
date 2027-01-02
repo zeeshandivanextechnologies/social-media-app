@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
@@ -11,43 +17,94 @@ import {
   Music,
   Palette,
   Plane,
+  Sparkles,
   Utensils,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
 
 interface SelectInterestsScreenProps {
+  email?: string;
   onBack?: () => void;
   onSkip?: () => void;
   onContinue?: (selected: string[]) => void;
 }
 
-const INTERESTS = [
-  { id: 'photography', label: 'Photography', Icon: Camera },
-  { id: 'architecture', label: 'Architecture', Icon: Building2 },
-  { id: 'culinary', label: 'Culinary', Icon: Utensils },
-  { id: 'travel', label: 'Travel', Icon: Plane },
-  { id: 'fitness', label: 'Fitness', Icon: Dumbbell },
-  { id: 'technology', label: 'Technology', Icon: Cpu },
-  { id: 'design', label: 'Design & Art', Icon: Palette },
-  { id: 'music', label: 'Music', Icon: Music },
-  { id: 'sustainability', label: 'Sustainability', Icon: Leaf },
-];
+interface InterestItem {
+  slug: string;
+  label: string;
+  iconName: string;
+}
+
+const ICON_MAP: Record<string, React.ComponentType<any>> = {
+  Camera,
+  Building2,
+  Utensils,
+  Plane,
+  Dumbbell,
+  Cpu,
+  Palette,
+  Music,
+  Leaf,
+};
 
 export default function SelectInterestsScreen({
+  email,
   onBack,
   onSkip,
   onContinue,
 }: SelectInterestsScreenProps) {
-  const [selected, setSelected] = useState<string[]>([
-    'photography',
-    'architecture',
-    'travel',
-  ]);
+  const [interests, setInterests] = useState<InterestItem[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [fetching, setFetching] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const toggleInterest = (id: string) => {
+  useEffect(() => {
+    apiRequest<{ interests: InterestItem[] }>('/api/auth/interests')
+      .then((res) => {
+        if (res.data?.interests) {
+          setInterests(res.data.interests);
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Could not load interests.');
+      })
+      .finally(() => setFetching(false));
+  }, []);
+
+  const toggleInterest = (slug: string) => {
     setSelected((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      prev.includes(slug) ? prev.filter((item) => item !== slug) : [...prev, slug]
     );
+  };
+
+  const handleContinue = async () => {
+    if (selected.length < 3) {
+      setError('Please select at least 3 topics to continue.');
+      return;
+    }
+    if (!email) {
+      onContinue?.(selected);
+      return;
+    }
+
+    setError('');
+    setSaving(true);
+    try {
+      await apiRequest('/api/auth/save-interests', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          interests: selected,
+        }),
+      });
+      onContinue?.(selected);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save interests.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -84,14 +141,18 @@ export default function SelectInterestsScreen({
         </View>
 
         {/* Interest Chips */}
+        {fetching ? (
+          <ActivityIndicator color={colors.primary} size="large" />
+        ) : (
         <View style={styles.chipsWrap}>
-          {INTERESTS.map(({ id, label, Icon }) => {
-            const isSelected = selected.includes(id);
+          {interests.map(({ slug, label, iconName }) => {
+            const Icon = ICON_MAP[iconName] || Sparkles;
+            const isSelected = selected.includes(slug);
             return (
               <TouchableOpacity
-                key={id}
+                key={slug}
                 style={[styles.chip, isSelected && styles.chipSelected]}
-                onPress={() => toggleInterest(id)}
+                onPress={() => toggleInterest(slug)}
                 activeOpacity={0.8}
               >
                 <Icon
@@ -111,15 +172,22 @@ export default function SelectInterestsScreen({
             );
           })}
         </View>
+        )}
+        {error ? (
+          <Text style={{ fontSize: 12, color: colors.error, textAlign: 'center', marginTop: 12 }}>
+            {error}
+          </Text>
+        ) : null}
       </View>
 
       {/* Footer Button */}
       <TouchableOpacity
         style={[
           styles.continueButton,
-          selected.length < 3 && styles.continueButtonMuted,
+          (selected.length < 3 || saving) && styles.continueButtonMuted,
         ]}
-        onPress={() => onContinue?.(selected)}
+        onPress={handleContinue}
+        disabled={saving}
         activeOpacity={0.85}
       >
         <Text style={styles.continueText}>

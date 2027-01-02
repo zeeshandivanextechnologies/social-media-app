@@ -1,10 +1,21 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Check, Moon, ShieldCheck } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
 
 interface TwoFactorTermsScreenProps {
+  email?: string;
   onBack?: () => void;
   onFinish?: () => void;
   onSkip?: () => void;
@@ -12,6 +23,7 @@ interface TwoFactorTermsScreenProps {
 }
 
 export default function TwoFactorTermsScreen({
+  email,
   onBack,
   onFinish,
   onSkip,
@@ -20,7 +32,62 @@ export default function TwoFactorTermsScreen({
   const [method, setMethod] = useState<'authenticator' | 'sms'>(
     'authenticator'
   );
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
+  const [secretKey, setSecretKey] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handlePrimaryAction = async () => {
+    if (!acceptedTerms) {
+      setError('Please accept the Terms of Service to continue.');
+      return;
+    }
+
+    if (!email) {
+      onFinish?.();
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      // Step 1: If Authenticator selected and QR not generated yet, generate real TOTP QR
+      if (method === 'authenticator' && !qrCodeUrl) {
+        const res = await apiRequest<{ secret: string; qrCodeUrl: string }>(
+          '/api/auth/2fa/setup',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: email.trim().toLowerCase() }),
+          }
+        );
+        if (res.data?.qrCodeUrl && res.data?.secret) {
+          setQrCodeUrl(res.data.qrCodeUrl);
+          setSecretKey(res.data.secret);
+        }
+        return;
+      }
+
+      // Step 2: Verify real 6-digit TOTP code (or SMS preference) and enable 2FA in PostgreSQL
+      await apiRequest('/api/auth/2fa/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          method,
+          ...(method === 'authenticator' ? { token: totpCode.trim() } : {}),
+          acceptedTerms,
+        }),
+      });
+      onFinish?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Two-factor setup failed.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -46,6 +113,11 @@ export default function TwoFactorTermsScreen({
       </View>
 
       {/* Main Content */}
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.main}>
         <View style={styles.headingGroup}>
           <View style={styles.iconBadge}>
@@ -117,6 +189,56 @@ export default function TwoFactorTermsScreen({
           </TouchableOpacity>
         </View>
 
+        {/* Real Authenticator QR Setup Box */}
+        {method === 'authenticator' && qrCodeUrl ? (
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: radius.lg,
+              padding: spacing.md,
+              alignItems: 'center',
+              gap: spacing.sm,
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '600', color: colors.textPrimary, textAlign: 'center' }}>
+              Scan with Google Authenticator / Authy / 1Password
+            </Text>
+            <Image
+              source={{ uri: qrCodeUrl }}
+              style={{ width: 168, height: 168, borderRadius: 8 }}
+              resizeMode="contain"
+            />
+            {secretKey ? (
+              <Text style={{ fontSize: 11, color: colors.textSecondary, textAlign: 'center' }}>
+                Manual key: {secretKey}
+              </Text>
+            ) : null}
+            <TextInput
+              value={totpCode}
+              onChangeText={(t) => setTotpCode(t.replace(/[^0-9]/g, '').slice(0, 6))}
+              placeholder="Enter 6-digit code"
+              placeholderTextColor="#6B7280"
+              keyboardType="number-pad"
+              maxLength={6}
+              style={{
+                width: '100%',
+                backgroundColor: colors.background,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: radius.sm,
+                paddingVertical: 10,
+                paddingHorizontal: 14,
+                fontSize: 16,
+                letterSpacing: 4,
+                textAlign: 'center',
+                color: colors.textPrimary,
+              }}
+            />
+          </View>
+        ) : null}
+
         {/* Terms Acceptance */}
         <TouchableOpacity
           style={styles.termsBox}
@@ -138,19 +260,34 @@ export default function TwoFactorTermsScreen({
           </Text>
         </TouchableOpacity>
       </View>
+      </ScrollView>
+
+      {error ? (
+        <Text style={{ fontSize: 12, color: colors.error, textAlign: 'center', marginBottom: 8 }}>
+          {error}
+        </Text>
+      ) : null}
 
       {/* Footer */}
       <View style={styles.footer}>
         <TouchableOpacity
           style={[
             styles.finishButton,
-            !acceptedTerms && styles.finishButtonDisabled,
+            (!acceptedTerms || loading) && styles.finishButtonDisabled,
           ]}
-          onPress={onFinish}
-          disabled={!acceptedTerms}
+          onPress={handlePrimaryAction}
+          disabled={!acceptedTerms || loading}
           activeOpacity={0.85}
         >
-          <Text style={styles.finishText}>Enable 2FA &amp; finish</Text>
+          {loading ? (
+            <ActivityIndicator color={colors.buttonText} size="small" />
+          ) : (
+            <Text style={styles.finishText}>
+              {method === 'authenticator' && qrCodeUrl
+                ? 'Verify & enable 2FA'
+                : 'Enable 2FA & finish'}
+            </Text>
+          )}
         </TouchableOpacity>
 
         <TouchableOpacity

@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   Modal,
+  Platform,
+  Share as RNShare,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -20,7 +22,9 @@ import { colors, radius } from '../theme';
 
 interface PostOptionsBottomSheetProps {
   visible: boolean;
+  postId?: string;
   handle?: string;
+  isSaved?: boolean;
   onClose: () => void;
   onSave?: () => void;
   onCopyLink?: () => void;
@@ -32,7 +36,9 @@ interface PostOptionsBottomSheetProps {
 
 export default function PostOptionsBottomSheet({
   visible,
-  handle = '@olivia.k',
+  postId,
+  handle,
+  isSaved = false,
   onClose,
   onSave,
   onCopyLink,
@@ -41,6 +47,43 @@ export default function PostOptionsBottomSheet({
   onUnfollow,
   onReport,
 }: PostOptionsBottomSheetProps) {
+  const postUrl = postId ? `https://kanso.app/post/${postId}` : '';
+
+  const handleCopy = async () => {
+    onClose();
+    if (onCopyLink) {
+      onCopyLink();
+      return;
+    }
+    if (
+      postUrl &&
+      Platform.OS === 'web' &&
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard
+    ) {
+      try {
+        await navigator.clipboard.writeText(postUrl);
+      } catch {
+        // Ignore clipboard errors
+      }
+    }
+  };
+
+  const handleShare = async () => {
+    onClose();
+    if (onShare) {
+      onShare();
+      return;
+    }
+    if (postUrl) {
+      try {
+        await RNShare.share({ message: postUrl, url: postUrl });
+      } catch {
+        // Ignore share errors
+      }
+    }
+  };
+
   return (
     <Modal
       visible={visible}
@@ -75,17 +118,25 @@ export default function PostOptionsBottomSheet({
                     onSave?.();
                   }}
                 >
-                  <Bookmark color={colors.textPrimary} size={20} />
-                  <Text style={styles.quickLabel}>Save</Text>
+                  <Bookmark
+                    color={isSaved ? colors.primary : colors.textPrimary}
+                    fill={isSaved ? colors.primary : 'transparent'}
+                    size={20}
+                  />
+                  <Text
+                    style={[
+                      styles.quickLabel,
+                      isSaved && { color: colors.primary },
+                    ]}
+                  >
+                    {isSaved ? 'Saved' : 'Save'}
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.quickCard}
                   activeOpacity={0.75}
-                  onPress={() => {
-                    onClose();
-                    onCopyLink?.();
-                  }}
+                  onPress={handleCopy}
                 >
                   <Link2 color={colors.textPrimary} size={20} />
                   <Text style={styles.quickLabel}>Copy Link</Text>
@@ -94,10 +145,7 @@ export default function PostOptionsBottomSheet({
                 <TouchableOpacity
                   style={styles.quickCard}
                   activeOpacity={0.75}
-                  onPress={() => {
-                    onClose();
-                    onShare?.();
-                  }}
+                  onPress={handleShare}
                 >
                   <Share color={colors.textPrimary} size={20} />
                   <Text style={styles.quickLabel}>Share</Text>
@@ -119,17 +167,19 @@ export default function PostOptionsBottomSheet({
                   </Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[styles.row, styles.rowDivider]}
-                  activeOpacity={0.75}
-                  onPress={() => {
-                    onClose();
-                    onUnfollow?.();
-                  }}
-                >
-                  <UserMinus color={colors.textPrimary} size={19} />
-                  <Text style={styles.rowText}>Unfollow {handle}</Text>
-                </TouchableOpacity>
+                {handle ? (
+                  <TouchableOpacity
+                    style={[styles.row, styles.rowDivider]}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      onClose();
+                      onUnfollow?.();
+                    }}
+                  >
+                    <UserMinus color={colors.textPrimary} size={19} />
+                    <Text style={styles.rowText}>Unfollow {handle}</Text>
+                  </TouchableOpacity>
+                ) : null}
 
                 <TouchableOpacity
                   style={[styles.row, styles.rowDivider]}

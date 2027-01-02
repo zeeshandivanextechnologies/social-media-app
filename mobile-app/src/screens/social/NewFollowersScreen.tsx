@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -8,13 +9,22 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, ChevronRight, Contrast } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Contrast, User, Users } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+
+interface FollowerUser {
+  id: string;
+  fullName: string | null;
+  username: string | null;
+  avatarUrl: string | null;
+}
 
 interface NewFollowersScreenProps {
   onBack?: () => void;
   onOpenFollowRequests?: () => void;
-  onOpenProfile?: () => void;
+  onOpenProfile?: (userId?: string) => void;
   onMessage?: () => void;
   onToggleTheme?: () => void;
 }
@@ -23,11 +33,64 @@ export default function NewFollowersScreen({
   onBack,
   onOpenFollowRequests,
   onOpenProfile,
-  onMessage,
   onToggleTheme,
 }: NewFollowersScreenProps) {
-  const [oliviaFollowing, setOliviaFollowing] = useState(false);
-  const [danielFollowing, setDanielFollowing] = useState(true);
+  const [followers, setFollowers] = useState<FollowerUser[]>([]);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        if (!email) {
+          setFollowers([]);
+          return;
+        }
+        const res = await apiRequest<{
+          followers?: FollowerUser[];
+          following?: FollowerUser[];
+        }>(`/api/auth/connections?email=${encodeURIComponent(email)}`);
+        if (!active) return;
+        setFollowers(res.data?.followers || []);
+        setFollowingIds(new Set((res.data?.following || []).map((u) => u.id)));
+      } catch {
+        // leave empty
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleToggleFollow = async (targetUserId: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    const wasFollowing = followingIds.has(targetUserId);
+    setFollowingIds((prev) => {
+      const next = new Set(prev);
+      if (wasFollowing) next.delete(targetUserId);
+      else next.add(targetUserId);
+      return next;
+    });
+    if (!email) return;
+    try {
+      await apiRequest('/api/auth/toggle-follow', {
+        method: 'POST',
+        body: JSON.stringify({ followerEmail: email, targetUserId }),
+      });
+    } catch {
+      setFollowingIds((prev) => {
+        const next = new Set(prev);
+        if (wasFollowing) next.add(targetUserId);
+        else next.delete(targetUserId);
+        return next;
+      });
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -60,125 +123,112 @@ export default function NewFollowersScreen({
         showsVerticalScrollIndicator={false}
       >
         {/* Pending Follow Requests */}
-        <TouchableOpacity
-          style={styles.pendingCard}
-          onPress={onOpenFollowRequests}
-          activeOpacity={0.8}
-        >
-          <View style={styles.countCircle}>
-            <Text style={styles.countText}>3</Text>
+        {(() => {
+          const pending = followers.filter((u) => !followingIds.has(u.id));
+          const subtitle =
+            pending.length === 0
+              ? 'No pending requests'
+              : pending.length === 1
+                ? `@${pending[0].username || 'user'} requested to follow you`
+                : `@${pending[0].username || 'user'} and ${pending.length - 1} others`;
+          return (
+            <TouchableOpacity
+              style={styles.pendingCard}
+              onPress={onOpenFollowRequests}
+              activeOpacity={0.8}
+            >
+              <View style={styles.countCircle}>
+                <Text style={styles.countText}>{pending.length}</Text>
+              </View>
+              <View style={styles.pendingInfo}>
+                <Text style={styles.rowTitle}>Follow Requests</Text>
+                <Text style={styles.rowSubtitle} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              </View>
+              <ChevronRight color={colors.textSecondary} size={18} strokeWidth={2} />
+            </TouchableOpacity>
+          );
+        })()}
+
+        <Text style={styles.sectionLabel}>FOLLOWERS</Text>
+
+        {loading ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
           </View>
-          <View style={styles.pendingInfo}>
-            <Text style={styles.rowTitle}>Pending Follow Requests</Text>
-            <Text style={styles.rowSubtitle}>kenji.kyoto and 2 others</Text>
+        ) : followers.length === 0 ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center', gap: 8 }}>
+            <Users color={colors.textSecondary} size={28} strokeWidth={1.6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              No followers yet
+            </Text>
           </View>
-          <ChevronRight color={colors.textSecondary} size={18} strokeWidth={2} />
-        </TouchableOpacity>
-
-        {/* Today */}
-        <Text style={styles.sectionLabel}>TODAY</Text>
-        <View style={styles.card}>
-          <TouchableOpacity
-            style={styles.row}
-            onPress={onOpenProfile}
-            activeOpacity={0.75}
-          >
-            <Image
-              source={require('../../../assets/user_02.jpg')}
-              style={styles.avatar}
-              resizeMode="cover"
-            />
-            <View style={styles.rowInfo}>
-              <Text style={styles.rowTitle}>Olivia Martin</Text>
-              <Text style={styles.rowSubtitle}>
-                Started following you · 3h
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.actionBtn,
-                !oliviaFollowing && styles.actionBtnPrimary,
-              ]}
-              onPress={() => setOliviaFollowing((prev) => !prev)}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.actionBtnText,
-                  !oliviaFollowing && styles.actionBtnPrimaryText,
-                ]}
-              >
-                {oliviaFollowing ? 'Following' : 'Follow Back'}
-              </Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.row, styles.rowDivider]}
-            onPress={onOpenProfile}
-            activeOpacity={0.75}
-          >
-            <Image
-              source={require('../../../assets/user_03.jpg')}
-              style={styles.avatar}
-              resizeMode="cover"
-            />
-            <View style={styles.rowInfo}>
-              <Text style={styles.rowTitle}>Daniel Smith</Text>
-              <Text style={styles.rowSubtitle}>
-                Started following you · 6h
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.actionBtn,
-                !danielFollowing && styles.actionBtnPrimary,
-              ]}
-              onPress={() => setDanielFollowing((prev) => !prev)}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.actionBtnText,
-                  !danielFollowing && styles.actionBtnPrimaryText,
-                ]}
-              >
-                {danielFollowing ? 'Following' : 'Follow Back'}
-              </Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </View>
-
-        {/* This Week */}
-        <Text style={[styles.sectionLabel, styles.sectionSpacing]}>
-          THIS WEEK
-        </Text>
-        <View style={styles.card}>
-          <TouchableOpacity
-            style={styles.row}
-            onPress={onOpenProfile}
-            activeOpacity={0.75}
-          >
-            <Image
-              source={require('../../../assets/user_04.jpg')}
-              style={styles.avatar}
-              resizeMode="cover"
-            />
-            <View style={styles.rowInfo}>
-              <Text style={styles.rowTitle}>Sophia Wilson</Text>
-              <Text style={styles.rowSubtitle}>
-                Accepted your follow request · 2d
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={onMessage}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.actionBtnText}>Message</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </View>
+        ) : (
+          <View style={styles.card}>
+            {followers.map((user, index) => {
+              const isFollowing = followingIds.has(user.id);
+              const avatarUri =
+                user.avatarUrl && !user.avatarUrl.startsWith('blob:')
+                  ? user.avatarUrl
+                  : null;
+              return (
+                <TouchableOpacity
+                  key={user.id}
+                  style={[styles.row, index > 0 && styles.rowDivider]}
+                  onPress={() => onOpenProfile?.(user.id)}
+                  activeOpacity={0.75}
+                >
+                  {avatarUri ? (
+                    <Image
+                      source={{ uri: avatarUri }}
+                      style={styles.avatar}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.avatar,
+                        {
+                          backgroundColor: '#2A231F',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        },
+                      ]}
+                    >
+                      <User color="#FFFFFF" size={18} strokeWidth={2} />
+                    </View>
+                  )}
+                  <View style={styles.rowInfo}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {user.fullName || user.username || 'User'}
+                    </Text>
+                    <Text style={styles.rowSubtitle} numberOfLines={1}>
+                      @{user.username || 'user'} · Following you
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.actionBtn,
+                      !isFollowing && styles.actionBtnPrimary,
+                    ]}
+                    onPress={() => handleToggleFollow(user.id)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.actionBtnText,
+                        !isFollowing && styles.actionBtnPrimaryText,
+                      ]}
+                    >
+                      {isFollowing ? 'Following' : 'Follow Back'}
+                    </Text>
+                  </TouchableOpacity>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

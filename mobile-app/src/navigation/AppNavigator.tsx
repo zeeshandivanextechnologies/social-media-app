@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Compass, Film, Home, Plus } from 'lucide-react-native';
+import { Compass, Film, Home, Plus, User } from 'lucide-react-native';
+import { getAuthSession } from '../services/authSession';
 import HomeScreen from '../screens/HomeScreen';
 import FollowingFeedScreen from '../screens/feed/FollowingFeedScreen';
 import SuggestedCreatorsScreen from '../screens/feed/SuggestedCreatorsScreen';
@@ -278,6 +279,7 @@ function MainTabs({
   onSaveDraft,
   onViewPost,
   onOpenTrendingCurated,
+  initialTab,
 }: {
   onSeeAllCreators: () => void;
   onOpenProfile: () => void;
@@ -302,9 +304,11 @@ function MainTabs({
   onSaveDraft: () => void;
   onViewPost: () => void;
   onOpenTrendingCurated: () => void;
+  initialTab?: 'Home' | 'Profile';
 }) {
   return (
     <Tab.Navigator
+      initialRouteName={initialTab || 'Home'}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
@@ -368,6 +372,17 @@ function MainTabs({
         name="Create"
         options={{
           tabBarLabel: () => null,
+          tabBarItemStyle: {
+            justifyContent: 'center',
+            alignItems: 'center',
+          },
+          tabBarIconStyle: {
+            flex: 1,
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginTop: 0,
+            marginBottom: 0,
+          },
           tabBarIcon: () => (
             <View style={tabStyles.createButton}>
               <Plus color={colors.buttonText} size={24} strokeWidth={2.2} />
@@ -375,8 +390,10 @@ function MainTabs({
           ),
         }}
       >
-        {() => (
+        {({ navigation }) => (
           <CreatePostScreen
+            onClose={() => navigation.navigate('Home')}
+            onPublish={() => navigation.navigate('Home')}
             onEditMedia={onEditMedia}
             onTagPeople={onTagPeople}
             onSaveDraft={onSaveDraft}
@@ -405,20 +422,39 @@ function MainTabs({
         name="Profile"
         options={{
           tabBarLabel: 'Profile',
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[
-                tabStyles.profileAvatar,
-                focused && tabStyles.profileAvatarFocused,
-              ]}
-            >
-              <Image
-                source={require('../../assets/user_01.jpg')}
-                style={tabStyles.profileImage}
-                resizeMode="cover"
-              />
-            </View>
-          ),
+          tabBarIcon: ({ focused }) => {
+            const avatarUrl = getAuthSession().user?.avatarUrl;
+            const hasValidAvatar = Boolean(
+              avatarUrl && !avatarUrl.startsWith('blob:')
+            );
+            return (
+              <View
+                style={[
+                  tabStyles.profileAvatar,
+                  focused && tabStyles.profileAvatarFocused,
+                  !hasValidAvatar && {
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: colors.card,
+                  },
+                ]}
+              >
+                {hasValidAvatar ? (
+                  <Image
+                    source={{ uri: avatarUrl! }}
+                    style={tabStyles.profileImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <User
+                    color={focused ? colors.primary : colors.textSecondary}
+                    size={15}
+                    strokeWidth={2}
+                  />
+                )}
+              </View>
+            );
+          },
         }}
       >
         {({ navigation }) => (
@@ -469,8 +505,11 @@ const tabStyles = StyleSheet.create({
 export default function AppNavigator() {
   const [authStep, setAuthStep] = useState<'splash' | 'welcome' | 'login' | 'onboarding' | 'register' | 'verifyOtp' | 'forgotPassword' | 'verifyResetOtp' | 'resetPassword' | 'createUsername' | 'completeProfile' | 'selectInterests' | 'findFriends' | 'appPermissions' | 'twoFactor' | 'main'>('splash');
   const [resetEmail, setResetEmail] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
   const [showSuggestedCreators, setShowSuggestedCreators] = useState(false);
   const [showOtherProfile, setShowOtherProfile] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState<string | undefined>(undefined);
+  const [initialTab, setInitialTab] = useState<'Home' | 'Profile'>('Home');
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [followTab, setFollowTab] = useState<'followers' | 'following' | null>(
     null
@@ -641,6 +680,7 @@ export default function AppNavigator() {
   const [showChangeEmail, setShowChangeEmail] = useState(false);
   const [showMutualFriends, setShowMutualFriends] = useState(false);
   const [showFollowRequests, setShowFollowRequests] = useState(false);
+  const [followRequestsFromFollowers, setFollowRequestsFromFollowers] = useState(false);
   const [showPeopleYouMayKnow, setShowPeopleYouMayKnow] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showEditMedia, setShowEditMedia] = useState(false);
@@ -670,6 +710,13 @@ export default function AppNavigator() {
   const [showStoryMusic, setShowStoryMusic] = useState(false);
   const [showStoryLinkSettings, setShowStoryLinkSettings] = useState(false);
   const [showRecordReel, setShowRecordReel] = useState(false);
+  const [reelMediaUri, setReelMediaUri] = useState<string | undefined>(undefined);
+  const [reelDuration, setReelDuration] = useState<number | undefined>(undefined);
+  const [reelAudio, setReelAudio] = useState<{
+    trackName: string;
+    artistName: string;
+    previewUrl?: string;
+  } | null>(null);
   const [showReelEditor, setShowReelEditor] = useState(false);
   const [showAudio, setShowAudio] = useState(false);
   const [showPublishReel, setShowPublishReel] = useState(false);
@@ -743,7 +790,10 @@ export default function AppNavigator() {
     return (
       <RegisterScreen
         onBack={() => setAuthStep('onboarding')}
-        onContinue={() => setAuthStep('verifyOtp')}
+        onContinue={(email) => {
+          if (email) setRegisterEmail(email);
+          setAuthStep('verifyOtp');
+        }}
         onSignIn={() => setAuthStep('login')}
       />
     );
@@ -752,6 +802,7 @@ export default function AppNavigator() {
   if (authStep === 'verifyOtp') {
     return (
       <VerifyOtpScreen
+        contact={registerEmail || 'sophia@studio.dk'}
         onBack={() => setAuthStep('register')}
         onChangeEmail={() => setAuthStep('register')}
         onVerify={() => setAuthStep('createUsername')}
@@ -762,6 +813,7 @@ export default function AppNavigator() {
   if (authStep === 'createUsername') {
     return (
       <CreateUsernameScreen
+        email={registerEmail || undefined}
         onBack={() => setAuthStep('verifyOtp')}
         onClaim={() => setAuthStep('completeProfile')}
       />
@@ -771,6 +823,7 @@ export default function AppNavigator() {
   if (authStep === 'completeProfile') {
     return (
       <CompleteProfileScreen
+        email={registerEmail || undefined}
         onBack={() => setAuthStep('createUsername')}
         onSkip={() => setAuthStep('selectInterests')}
         onSave={() => setAuthStep('selectInterests')}
@@ -781,6 +834,7 @@ export default function AppNavigator() {
   if (authStep === 'selectInterests') {
     return (
       <SelectInterestsScreen
+        email={registerEmail || undefined}
         onBack={() => setAuthStep('completeProfile')}
         onSkip={() => setAuthStep('findFriends')}
         onContinue={() => setAuthStep('findFriends')}
@@ -791,6 +845,7 @@ export default function AppNavigator() {
   if (authStep === 'findFriends') {
     return (
       <FindFriendsScreen
+        email={registerEmail || undefined}
         onBack={() => setAuthStep('selectInterests')}
         onSkip={() => setAuthStep('appPermissions')}
         onContinue={() => setAuthStep('appPermissions')}
@@ -801,6 +856,7 @@ export default function AppNavigator() {
   if (authStep === 'appPermissions') {
     return (
       <AppPermissionsScreen
+        email={registerEmail || undefined}
         onBack={() => setAuthStep('findFriends')}
         onSkip={() => setAuthStep('twoFactor')}
         onAllow={() => setAuthStep('twoFactor')}
@@ -811,6 +867,7 @@ export default function AppNavigator() {
   if (authStep === 'twoFactor') {
     return (
       <TwoFactorTermsScreen
+        email={registerEmail || undefined}
         onBack={() => setAuthStep('appPermissions')}
         onSkip={() => setAuthStep('main')}
         onFinish={() => setAuthStep('main')}
@@ -1303,7 +1360,10 @@ export default function AppNavigator() {
           setShowRemixReel(false);
           setShowReelDetail(true);
         }}
-        onNext={() => {
+        onNext={(mediaUri, durationSec) => {
+          if (mediaUri) setReelMediaUri(mediaUri);
+          if (durationSec) setReelDuration(durationSec);
+          setShowReelDetail(false);
           setShowRemixReel(false);
           setShowReelEditor(true);
         }}
@@ -1398,6 +1458,8 @@ export default function AppNavigator() {
   if (showPublishReel) {
     return (
       <PublishReelScreen
+        mediaUri={reelMediaUri}
+        selectedAudio={reelAudio}
         onBack={() => {
           setShowPublishReel(false);
           setShowReelEditor(true);
@@ -1422,6 +1484,10 @@ export default function AppNavigator() {
   if (showReelEditor) {
     return (
       <ReelTimelineEditorScreen
+        key={reelMediaUri || 'empty'}
+        initialMediaUri={reelMediaUri}
+        initialDuration={reelDuration}
+        selectedAudio={reelAudio}
         onBack={() => {
           setShowReelEditor(false);
           setShowRecordReel(true);
@@ -1442,7 +1508,14 @@ export default function AppNavigator() {
           setShowRecordReel(false);
           setShowAudio(true);
         }}
-        onNext={() => {
+        onNext={(
+          mediaUri?: string,
+          audio?: { trackName: string; artistName: string; previewUrl?: string } | null,
+          durationSeconds?: number
+        ) => {
+          setReelMediaUri(mediaUri);
+          setReelAudio(audio ?? null);
+          setReelDuration(durationSeconds);
           setShowRecordReel(false);
           setShowReelEditor(true);
         }}
@@ -1690,7 +1763,11 @@ export default function AppNavigator() {
       <FollowRequestsScreen
         onBack={() => {
           setShowFollowRequests(false);
-          setShowNotifications(true);
+          if (followRequestsFromFollowers) {
+            setShowNewFollowers(true);
+          } else {
+            setShowNotifications(true);
+          }
         }}
       />
     );
@@ -2197,9 +2274,17 @@ export default function AppNavigator() {
           setShowAccountCenter(false);
           setShowSettingsHub(true);
         }}
+        onEditEmail={() => {
+          setShowAccountCenter(false);
+          setShowChangeEmail(true);
+        }}
         onEditPhone={() => {
           setShowAccountCenter(false);
           setShowChangeMobile(true);
+        }}
+        onEditUsername={() => {
+          setShowAccountCenter(false);
+          setShowChangeUsername(true);
         }}
         onOpenConnectedAccounts={() => {
           setShowAccountCenter(false);
@@ -3253,7 +3338,7 @@ export default function AppNavigator() {
       <MentionsNotificationsScreen
         onBack={() => {
           setShowMentionsNotifs(false);
-          setShowNotifications(true);
+          setShowSettingsHub(true);
         }}
         onAddToStory={() => {
           setShowMentionsNotifs(false);
@@ -3276,10 +3361,11 @@ export default function AppNavigator() {
       <NewFollowersScreen
         onBack={() => {
           setShowNewFollowers(false);
-          setShowNotifications(true);
+          setShowSettingsHub(true);
         }}
         onOpenFollowRequests={() => {
           setShowNewFollowers(false);
+          setFollowRequestsFromFollowers(true);
           setShowFollowRequests(true);
         }}
         onOpenProfile={() => {
@@ -3322,7 +3408,7 @@ export default function AppNavigator() {
       <LikesNotificationsScreen
         onBack={() => {
           setShowLikesNotifs(false);
-          setShowNotifications(true);
+          setShowSettingsHub(true);
         }}
         onOpenProfile={() => {
           setShowLikesNotifs(false);
@@ -3342,6 +3428,7 @@ export default function AppNavigator() {
         onBack={() => setShowNotifications(false)}
         onOpenFollowRequests={() => {
           setShowNotifications(false);
+          setFollowRequestsFromFollowers(false);
           setShowFollowRequests(true);
         }}
         onOpenProfile={() => {
@@ -3411,7 +3498,10 @@ export default function AppNavigator() {
   if (showShareApp) {
     return (
       <ShareAppScreen
-        onBack={() => setShowShareApp(false)}
+        onBack={() => {
+          setShowShareApp(false);
+          setShowSettingsHub(true);
+        }}
         onOpenQr={() => {
           setShowShareApp(false);
           setShowShareQr(true);
@@ -3423,8 +3513,14 @@ export default function AppNavigator() {
   if (showRateApp) {
     return (
       <RateAppScreen
-        onBack={() => setShowRateApp(false)}
-        onSubmit={() => setShowRateApp(false)}
+        onBack={() => {
+          setShowRateApp(false);
+          setShowSettingsHub(true);
+        }}
+        onSubmit={() => {
+          setShowRateApp(false);
+          setShowSettingsHub(true);
+        }}
       />
     );
   }
@@ -3909,7 +4005,12 @@ export default function AppNavigator() {
 
   if (showLoginActivity) {
     return (
-      <LoginActivityScreen onBack={() => setShowLoginActivity(false)} />
+      <LoginActivityScreen
+        onBack={() => {
+          setShowLoginActivity(false);
+          setShowSettingsHub(true);
+        }}
+      />
     );
   }
 
@@ -4388,8 +4489,14 @@ export default function AppNavigator() {
   if (showEditProfile) {
     return (
       <EditProfileScreen
-        onClose={() => setShowEditProfile(false)}
-        onSave={() => setShowEditProfile(false)}
+        onClose={() => {
+          setInitialTab('Profile');
+          setShowEditProfile(false);
+        }}
+        onSave={() => {
+          setInitialTab('Profile');
+          setShowEditProfile(false);
+        }}
       />
     );
   }
@@ -4397,7 +4504,11 @@ export default function AppNavigator() {
   if (showOtherProfile) {
     return (
       <OtherUserProfileScreen
-        onBack={() => setShowOtherProfile(false)}
+        userId={selectedUserId}
+        onBack={() => {
+          setShowOtherProfile(false);
+          setSelectedUserId(undefined);
+        }}
         onMessage={() => {
           setShowOtherProfile(false);
           setShowDirectChat(true);
@@ -4423,8 +4534,12 @@ export default function AppNavigator() {
   return (
     <NavigationContainer>
       <MainTabs
+        initialTab={initialTab}
         onSeeAllCreators={() => setShowSuggestedCreators(true)}
-        onOpenProfile={() => setShowOtherProfile(true)}
+        onOpenProfile={(uid?: string) => {
+          setSelectedUserId(uid);
+          setShowOtherProfile(true);
+        }}
         onOpenMessages={() => setShowChatInbox(true)}
         onOpenNotifications={() => setShowNotifications(true)}
         onOpenSearch={() => setShowActiveSearch(true)}

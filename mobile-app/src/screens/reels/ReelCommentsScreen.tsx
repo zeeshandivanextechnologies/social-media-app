@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -11,45 +12,162 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Contrast, Heart, Video, X } from 'lucide-react-native';
+import { Contrast, Heart, User, Video, X } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 interface ReelCommentsScreenProps {
+  postId?: string;
   onClose?: () => void;
   onReplyWithReel?: () => void;
   onToggleTheme?: () => void;
+  onCommentAdded?: (newCount: number) => void;
+}
+
+interface CommentItem {
+  id: string;
+  text: string;
+  createdAt: string;
+  likesCount?: number;
+  isLiked?: boolean;
+  author: {
+    id: string;
+    fullName: string;
+    username: string | null;
+    avatarUrl: string | null;
+  } | null;
+}
+
+function formatTimeAgo(iso: string): string {
+  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  return `${Math.floor(hrs / 24)}d`;
 }
 
 export default function ReelCommentsScreen({
+  postId,
   onClose,
   onReplyWithReel,
   onToggleTheme,
+  onCommentAdded,
 }: ReelCommentsScreenProps) {
-  const [comment, setComment] = useState('');
-  const [isInputFocused, setIsInputFocused] = useState(false);
-  const [likedIds, setLikedIds] = useState<string[]>(['c1']);
+  const session = getAuthSession();
+  const myAvatar =
+    session.user?.avatarUrl && !session.user.avatarUrl.startsWith('blob:')
+      ? session.user.avatarUrl
+      : null;
 
-  const toggleLike = (id: string) => {
-    setLikedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  const [comment, setComment] = useState('');
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [loading, setLoading] = useState(Boolean(postId));
+  const [posting, setPosting] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
+
+  const loadComments = useCallback(async () => {
+    if (!postId) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const email = getAuthSession().email || getAuthSession().user?.email || '';
+      const query = email ? `?email=${encodeURIComponent(email)}` : '';
+      const res = await apiRequest<{ comments: CommentItem[] }>(
+        `/api/posts/${postId}/comments${query}`
+      );
+      setComments(res.data?.comments || []);
+    } catch {
+      // Keep current state
+    } finally {
+      setLoading(false);
+    }
+  }, [postId]);
+
+  useEffect(() => {
+    loadComments();
+  }, [loadComments]);
+
+  const toggleLike = async (id: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email;
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              isLiked: !c.isLiked,
+              likesCount: c.isLiked
+                ? Math.max(0, (c.likesCount ?? 0) - 1)
+                : (c.likesCount ?? 0) + 1,
+            }
+          : c
+      )
     );
+
+    if (!email) return;
+    try {
+      const res = await apiRequest<{ isLiked: boolean; likesCount: number }>(
+        `/api/posts/comments/${id}/like`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        }
+      );
+      if (res.data) {
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  isLiked: res.data!.isLiked,
+                  likesCount: res.data!.likesCount,
+                }
+              : c
+          )
+        );
+      }
+    } catch {
+      loadComments();
+    }
+  };
+
+  const handlePostComment = async () => {
+    const trimmed = comment.trim();
+    if (!trimmed || !postId || posting) return;
+    const email = getAuthSession().email || getAuthSession().user?.email;
+    if (!email) return;
+
+    setPosting(true);
+    try {
+      const res = await apiRequest<{
+        comment: CommentItem;
+        commentsCount: number;
+      }>(`/api/posts/${postId}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ email, text: trimmed }),
+      });
+      if (res.data?.comment) {
+        setComments((prev) => [res.data!.comment, ...prev]);
+        setComment('');
+        onCommentAdded?.(res.data.commentsCount);
+      }
+    } catch {
+      // Keep input text on failure
+    } finally {
+      setPosting(false);
+    }
   };
 
   return (
     <View style={styles.root}>
-      {/* Top Dimmed Reel Preview */}
+      {/* Top Dimmed Backdrop */}
       <TouchableOpacity
         style={styles.topPreview}
         onPress={onClose}
         activeOpacity={1}
-      >
-        <Image
-          source={require('../../../assets/feed_02.png')}
-          style={styles.previewImage}
-          resizeMode="cover"
-        />
-        <View style={styles.previewDim} />
-      </TouchableOpacity>
+      />
 
       {/* Bottom Sheet */}
       <KeyboardAvoidingView
@@ -61,7 +179,7 @@ export default function ReelCommentsScreen({
 
           {/* Sheet Header */}
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>Comments (318)</Text>
+            <Text style={styles.headerTitle}>Comments ({comments.length})</Text>
             <View style={styles.headerRight}>
               <TouchableOpacity
                 style={styles.iconButton}
@@ -87,128 +205,147 @@ export default function ReelCommentsScreen({
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
           >
-            {/* Comment 1 */}
-            <View style={styles.commentRow}>
-              <Image
-                source={require('../../../assets/user_03.jpg')}
-                style={styles.avatar}
-                resizeMode="cover"
-              />
-              <View style={styles.commentBody}>
-                <View style={styles.metaRow}>
-                  <Text style={styles.handleText}>daniel.roast</Text>
-                  <View style={styles.creatorBadge}>
-                    <Text style={styles.creatorBadgeText}>
-                      Liked by creator
-                    </Text>
-                  </View>
-                  <Text style={styles.time}>1h</Text>
-                </View>
-
-                <Text style={styles.commentText}>
-                  4:15/km at 6 AM is serious discipline. Which shoes are those?
-                </Text>
-
-                <View style={styles.actionsRow}>
-                  <TouchableOpacity activeOpacity={0.7}>
-                    <Text style={styles.replyLink}>Reply</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.reelReplyBtn}
-                    onPress={onReplyWithReel}
-                    activeOpacity={0.75}
+            {loading ? (
+              <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                <ActivityIndicator color={colors.primary} size="large" />
+              </View>
+            ) : comments.length === 0 ? (
+              <View style={{ paddingVertical: 40, alignItems: 'center', gap: 4 }}>
+                <Text style={styles.handleText}>No comments yet</Text>
+                <Text style={styles.time}>Be the first to share a thought.</Text>
+              </View>
+            ) : (
+              comments.map((item, idx) => {
+                const avatarUri =
+                  item.author?.avatarUrl &&
+                    !item.author.avatarUrl.startsWith('blob:')
+                    ? item.author.avatarUrl
+                    : null;
+                const isLiked = Boolean(item.isLiked);
+                const likesCount = item.likesCount ?? 0;
+                return (
+                  <View
+                    key={item.id}
+                    style={[styles.commentRow, idx > 0 && styles.divider]}
                   >
-                    <Video color="#006A61" size={14} strokeWidth={2} />
-                    <Text style={styles.reelReplyText}>Reply with Reel</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+                    {avatarUri ? (
+                      <Image
+                        source={{ uri: avatarUri }}
+                        style={styles.avatar}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.avatar,
+                          {
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: '#F6ECE6',
+                          },
+                        ]}
+                      >
+                        <User
+                          color={colors.textSecondary}
+                          size={18}
+                          strokeWidth={1.8}
+                        />
+                      </View>
+                    )}
+                    <View style={styles.commentBody}>
+                      <View style={styles.metaRow}>
+                        <Text style={styles.handleText}>
+                          {item.author?.username ||
+                            item.author?.fullName ||
+                            'user'}
+                        </Text>
+                        <Text style={styles.time}>
+                          {formatTimeAgo(item.createdAt)}
+                        </Text>
+                      </View>
 
-              <TouchableOpacity
-                style={styles.likeColumn}
-                onPress={() => toggleLike('c1')}
-                activeOpacity={0.7}
-              >
-                <Heart
-                  color={
-                    likedIds.includes('c1')
-                      ? colors.primary
-                      : colors.textSecondary
-                  }
-                  fill={likedIds.includes('c1') ? colors.primary : 'transparent'}
-                  size={16}
-                />
-                <Text
-                  style={[
-                    styles.likeCount,
-                    likedIds.includes('c1') && styles.likeCountActive,
-                  ]}
-                >
-                  {likedIds.includes('c1') ? 41 : 40}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                      <Text style={styles.commentText}>{item.text}</Text>
 
-            {/* Comment 2 */}
-            <View style={[styles.commentRow, styles.divider]}>
-              <Image
-                source={require('../../../assets/user_04.jpg')}
-                style={styles.avatar}
-                resizeMode="cover"
-              />
-              <View style={styles.commentBody}>
-                <View style={styles.metaRow}>
-                  <Text style={styles.handleText}>sophia.studio</Text>
-                  <Text style={styles.time}>38m</Text>
-                </View>
+                      <View style={styles.actionsRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const h = item.author?.username;
+                            if (h) setComment(`@${h} `);
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.replyLink}>Reply</Text>
+                        </TouchableOpacity>
+                        {onReplyWithReel && (
+                          <TouchableOpacity
+                            style={styles.reelReplyBtn}
+                            onPress={onReplyWithReel}
+                            activeOpacity={0.75}
+                          >
+                            <Video color="#006A61" size={14} strokeWidth={2} />
+                            <Text style={styles.reelReplyText}>
+                              Reply with Reel
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
 
-                <Text style={styles.commentText}>
-                  That coastal light is everything. Saving this audio for my
-                  weekend vlog!
-                </Text>
-
-                <View style={styles.actionsRow}>
-                  <TouchableOpacity activeOpacity={0.7}>
-                    <Text style={styles.replyLink}>Reply</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.likeColumn}
-                onPress={() => toggleLike('c2')}
-                activeOpacity={0.7}
-              >
-                <Heart
-                  color={
-                    likedIds.includes('c2')
-                      ? colors.primary
-                      : colors.textSecondary
-                  }
-                  fill={likedIds.includes('c2') ? colors.primary : 'transparent'}
-                  size={16}
-                />
-                <Text
-                  style={[
-                    styles.likeCount,
-                    likedIds.includes('c2') && styles.likeCountActive,
-                  ]}
-                >
-                  {likedIds.includes('c2') ? 13 : 12}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                    <TouchableOpacity
+                      style={styles.likeColumn}
+                      onPress={() => toggleLike(item.id)}
+                      activeOpacity={0.7}
+                    >
+                      <Heart
+                        color={isLiked ? colors.primary : colors.textSecondary}
+                        fill={isLiked ? colors.primary : 'transparent'}
+                        size={16}
+                      />
+                      {likesCount > 0 ? (
+                        <Text
+                          style={[
+                            styles.likeCount,
+                            isLiked && styles.likeCountActive,
+                          ]}
+                        >
+                          {likesCount}
+                        </Text>
+                      ) : null}
+                    </TouchableOpacity>
+                  </View>
+                );
+              })
+            )}
           </ScrollView>
 
           {/* Bottom Composer */}
           <View style={styles.composerBar}>
-            <Image
-              source={require('../../../assets/user_01.jpg')}
-              style={styles.composerAvatar}
-              resizeMode="cover"
-            />
+            {myAvatar ? (
+              <Image
+                source={{ uri: myAvatar }}
+                style={styles.composerAvatar}
+                resizeMode="cover"
+              />
+            ) : (
+              <View
+                style={[
+                  styles.composerAvatar,
+                  {
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: '#F6ECE6',
+                  },
+                ]}
+              >
+                <User
+                  color={colors.textSecondary}
+                  size={16}
+                  strokeWidth={1.8}
+                />
+              </View>
+            )}
             <View
               style={[
                 styles.composerInputBox,
@@ -223,13 +360,26 @@ export default function ReelCommentsScreen({
                 placeholderTextColor="#6B7280"
                 onFocus={() => setIsInputFocused(true)}
                 onBlur={() => setIsInputFocused(false)}
+                onSubmitEditing={handlePostComment}
               />
             </View>
             <TouchableOpacity
-              onPress={() => setComment('')}
+              onPress={handlePostComment}
+              disabled={!comment.trim() || posting}
               activeOpacity={0.7}
             >
-              <Text style={styles.postLink}>Post</Text>
+              {posting ? (
+                <ActivityIndicator color={colors.primary} size="small" />
+              ) : (
+                <Text
+                  style={[
+                    styles.postLink,
+                    !comment.trim() && { opacity: 0.4 },
+                  ]}
+                >
+                  Post
+                </Text>
+              )}
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -241,7 +391,7 @@ export default function ReelCommentsScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#1F1B17',
+    backgroundColor: 'rgba(0, 0, 0, 0.28)',
   },
   topPreview: {
     height: 190,

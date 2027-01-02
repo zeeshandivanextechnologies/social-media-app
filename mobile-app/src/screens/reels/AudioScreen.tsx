@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,46 +14,105 @@ import {
   ArrowLeft,
   Bookmark,
   Contrast,
+  Film,
+  Music,
   Pause,
   Play,
   Video,
 } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 interface AudioScreenProps {
+  audioTitle?: string;
+  artistName?: string;
+  coverUri?: string | null;
+  durationLabel?: string;
   onBack?: () => void;
   onUseAudio?: () => void;
   onToggleTheme?: () => void;
 }
 
-const SOUND_REELS = [
-  { id: '1', views: '14.2k', image: require('../../../assets/feed_02.png') },
-  {
-    id: '2',
-    views: '9.8k',
-    image: require('../../../assets/onboarding_01.png'),
-  },
-  {
-    id: '3',
-    views: '6.4k',
-    image: require('../../../assets/onboarding_02.png'),
-  },
-  { id: '4', views: '4.1k', image: require('../../../assets/feed_01.png') },
-  {
-    id: '5',
-    views: '3.9k',
-    image: require('../../../assets/onboarding_01.png'),
-  },
-  { id: '6', views: '2.7k', image: require('../../../assets/feed_02.png') },
-];
+interface DynamicReelItem {
+  id: string;
+  mediaUri: string;
+  isVideo: boolean;
+  likesCount: number;
+}
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
 
 export default function AudioScreen({
+  audioTitle = 'Original Audio',
+  artistName = 'Kanso Creator',
+  coverUri = null,
+  durationLabel = '0:30',
   onBack,
   onUseAudio,
   onToggleTheme,
 }: AudioScreenProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [reels, setReels] = useState<DynamicReelItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        const query = email ? `?email=${encodeURIComponent(email)}` : '';
+        const res = await apiRequest<{ posts: Array<{ id: string; type?: string; imageUrl: string; imageUrls?: string[]; likesCount?: number }> }>(`/api/posts${query}`);
+        if (!active) return;
+        const list = res.data?.posts || [];
+        const mapped: DynamicReelItem[] = [];
+        for (const p of list) {
+          let uri = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+          if (uri && uri.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(uri) as {
+                remix?: boolean;
+                mediaUri?: string;
+                coverUri?: string;
+              };
+              if (parsed.coverUri) uri = parsed.coverUri;
+              else if (parsed.mediaUri) uri = parsed.mediaUri;
+            } catch {
+              // ignore
+            }
+          }
+          if (!uri || uri.startsWith('blob:')) continue;
+          const isVid = isVideoUri(uri) || p.type === 'reel';
+          if (isVid || p.type === 'reel') {
+            mapped.push({
+              id: p.id,
+              mediaUri: uri,
+              isVideo: isVideoUri(uri),
+              likesCount: p.likesCount ?? 0,
+            });
+          }
+        }
+        setReels(mapped);
+      } catch {
+        // leave empty on error
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -105,11 +166,26 @@ export default function AudioScreen({
             onPress={() => setIsPlaying((prev) => !prev)}
             activeOpacity={0.85}
           >
-            <Image
-              source={require('../../../assets/user_01.jpg')}
-              style={styles.coverImage}
-              resizeMode="cover"
-            />
+            {coverUri ? (
+              <Image
+                source={{ uri: coverUri }}
+                style={styles.coverImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <View
+                style={[
+                  styles.coverImage,
+                  {
+                    backgroundColor: '#2A231F',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                ]}
+              >
+                <Music color="#FFFFFF" size={26} strokeWidth={1.75} />
+              </View>
+            )}
             <View style={styles.playOverlay}>
               {isPlaying ? (
                 <Pause color="#FFFFFF" size={18} />
@@ -122,13 +198,15 @@ export default function AudioScreen({
           <View style={styles.audioMeta}>
             <View style={styles.badgeRow}>
               <View style={styles.trendingBadge}>
-                <Text style={styles.trendingText}>Trending</Text>
+                <Text style={styles.trendingText}>Audio</Text>
               </View>
-              <Text style={styles.durationText}>0:24</Text>
+              <Text style={styles.durationText}>{durationLabel}</Text>
             </View>
-            <Text style={styles.audioTitle}>Dawn Loop (Acoustic)</Text>
-            <Text style={styles.audioSubtitle}>
-              Kanso Ambient · 18.4K reels
+            <Text style={styles.audioTitle} numberOfLines={1}>
+              {audioTitle}
+            </Text>
+            <Text style={styles.audioSubtitle} numberOfLines={1}>
+              {artistName} · {reels.length} {reels.length === 1 ? 'reel' : 'reels'}
             </Text>
           </View>
         </View>
@@ -136,24 +214,62 @@ export default function AudioScreen({
         {/* Reels Grid */}
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>REELS WITH THIS SOUND</Text>
-          <View style={styles.grid}>
-            {SOUND_REELS.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.gridCard}
-                activeOpacity={0.85}
-              >
-                <Image
-                  source={item.image}
-                  style={styles.gridImage}
-                  resizeMode="cover"
-                />
-                <View style={styles.viewsBadge}>
-                  <Text style={styles.viewsText}>{item.views}</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
+          {loading ? (
+            <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+              <ActivityIndicator color={colors.primary} size="large" />
+            </View>
+          ) : reels.length === 0 ? (
+            <View style={{ paddingVertical: 40, alignItems: 'center', gap: 8 }}>
+              <Film color={colors.textSecondary} size={28} strokeWidth={1.6} />
+              <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+                No reels with this audio yet
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.grid}>
+              {reels.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.gridCard}
+                  activeOpacity={0.85}
+                >
+                  {item.isVideo && Platform.OS === 'web' ? (
+                    React.createElement('video', {
+                      src: item.mediaUri,
+                      muted: true,
+                      playsInline: true,
+                      style: {
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        backgroundColor: '#1F1B17',
+                      },
+                    })
+                  ) : item.isVideo ? (
+                    <View
+                      style={{
+                        flex: 1,
+                        backgroundColor: '#1F1B17',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Film color="#FFFFFF" size={26} strokeWidth={1.7} />
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri: item.mediaUri }}
+                      style={styles.gridImage}
+                      resizeMode="cover"
+                    />
+                  )}
+                  <View style={styles.viewsBadge}>
+                    <Text style={styles.viewsText}>{item.likesCount}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
-  ImageSourcePropType,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,76 +10,71 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast, Heart } from 'lucide-react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { ArrowLeft, Contrast, Heart, User } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 type FilterTab = 'all' | 'posts' | 'reels' | 'comments';
 
 interface LikeItem {
   id: string;
+  postId: string;
   section: 'today' | 'week';
   category: Exclude<FilterTab, 'all'>;
+  actorId: string;
   actor: string;
-  others?: string;
   text: string;
   time: string;
-  avatar: ImageSourcePropType;
-  thumb: ImageSourcePropType;
-  showHeartBadge?: boolean;
+  avatarUrl: string | null;
+  thumbUri: string | null;
+  thumbIsVideo: boolean;
 }
 
-const LIKE_ITEMS: LikeItem[] = [
-  {
-    id: '1',
-    section: 'today',
-    category: 'posts',
-    actor: 'sophia.studio',
-    others: '24 others',
-    text: ' liked your photo.',
-    time: '12m',
-    avatar: require('../../../assets/user_04.jpg'),
-    thumb: require('../../../assets/feed_01.png'),
-    showHeartBadge: true,
-  },
-  {
-    id: '2',
-    section: 'today',
-    category: 'comments',
-    actor: 'daniel.roast',
-    text: ' liked your comment: "Best pour-over in Nakagyo!"',
-    time: '2h',
-    avatar: require('../../../assets/user_03.jpg'),
-    thumb: require('../../../assets/onboarding_03.png'),
-    showHeartBadge: true,
-  },
-  {
-    id: '3',
-    section: 'today',
-    category: 'reels',
-    actor: 'olivia.m',
-    others: '118 others',
-    text: ' liked your Reel.',
-    time: '5h',
-    avatar: require('../../../assets/user_02.jpg'),
-    thumb: require('../../../assets/feed_02.png'),
-    showHeartBadge: true,
-  },
-  {
-    id: '4',
-    section: 'week',
-    category: 'comments',
-    actor: 'sophia.studio',
-    text: ' liked your story reply.',
-    time: '3d',
-    avatar: require('../../../assets/user_04.jpg'),
-    thumb: require('../../../assets/feed_02.png'),
-  },
-];
+function ThumbVideoPreview({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.muted = true;
+    p.loop = true;
+    p.pause();
+  });
+
+  return (
+    <VideoView
+      style={styles.thumb}
+      player={player}
+      contentFit="cover"
+      surfaceType="textureView"
+      nativeControls={false}
+    />
+  );
+}
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
+
+function formatRelativeTime(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'now';
+  const m = Math.floor(diffSec / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.floor(h / 24);
+  return `${d}d`;
+}
 
 interface LikesNotificationsScreenProps {
   onBack?: () => void;
-  onOpenProfile?: () => void;
-  onOpenPost?: () => void;
+  onOpenProfile?: (userId?: string) => void;
+  onOpenPost?: (postId?: string) => void;
   onToggleTheme?: () => void;
 }
 
@@ -89,60 +85,178 @@ export default function LikesNotificationsScreen({
   onToggleTheme,
 }: LikesNotificationsScreenProps) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
+  const [items, setItems] = useState<LikeItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        if (!email) {
+          setItems([]);
+          return;
+        }
+        const res = await apiRequest<{
+          items: Array<{
+            id: string;
+            kind?: 'post' | 'comment';
+            postId: string;
+            postType: string;
+            commentText?: string | null;
+            imageUrl: string;
+            createdAt: string;
+            actor: {
+              id: string;
+              username: string;
+              avatarUrl: string | null;
+            };
+          }>;
+        }>(`/api/posts/likes-notifications?email=${encodeURIComponent(email)}`);
+        if (!active) return;
+        const mapped: LikeItem[] = (res.data?.items || []).map((row) => {
+          let uri = row.imageUrl || '';
+          if (uri.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(uri) as {
+                coverUri?: string;
+                mediaUri?: string;
+              };
+              if (parsed.coverUri) uri = parsed.coverUri;
+              else if (parsed.mediaUri) uri = parsed.mediaUri;
+            } catch {
+              // ignore
+            }
+          }
+          const ageHours =
+            (Date.now() - new Date(row.createdAt).getTime()) / (1000 * 60 * 60);
+          const isComment = row.kind === 'comment';
+          const isReel = !isComment && (row.postType === 'reel' || (uri ? isVideoUri(uri) : false));
+          return {
+            id: row.id,
+            postId: row.postId,
+            section: ageHours <= 24 ? 'today' : 'week',
+            category: isComment ? 'comments' : isReel ? 'reels' : 'posts',
+            actorId: row.actor.id,
+            actor: row.actor.username || 'user',
+            text: isComment
+              ? ` liked your comment${row.commentText ? `: "${row.commentText}"` : '.'}`
+              : isReel
+                ? ' liked your Reel.'
+                : ' liked your post.',
+            time: formatRelativeTime(row.createdAt),
+            avatarUrl:
+              row.actor.avatarUrl && !row.actor.avatarUrl.startsWith('blob:')
+                ? row.actor.avatarUrl
+                : null,
+            thumbUri: uri && !uri.startsWith('blob:') ? uri : null,
+            thumbIsVideo: uri ? isVideoUri(uri) : false,
+          };
+        });
+        setItems(mapped);
+      } catch {
+        // leave empty
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const todayItems = useMemo(
     () =>
-      LIKE_ITEMS.filter(
+      items.filter(
         (i) =>
           i.section === 'today' &&
           (activeFilter === 'all' || i.category === activeFilter)
       ),
-    [activeFilter]
+    [activeFilter, items]
   );
 
   const weekItems = useMemo(
     () =>
-      LIKE_ITEMS.filter(
+      items.filter(
         (i) =>
           i.section === 'week' &&
           (activeFilter === 'all' || i.category === activeFilter)
       ),
-    [activeFilter]
+    [activeFilter, items]
   );
 
   const renderRow = (item: LikeItem, index: number) => (
     <TouchableOpacity
       key={item.id}
       style={[styles.row, index > 0 && styles.rowDivider]}
-      onPress={onOpenPost}
+      onPress={() => onOpenPost?.(item.postId)}
       activeOpacity={0.75}
     >
       <TouchableOpacity
         style={styles.avatarWrap}
-        onPress={onOpenProfile}
+        onPress={() => onOpenProfile?.(item.actorId)}
         activeOpacity={0.8}
       >
-        <Image source={item.avatar} style={styles.avatar} resizeMode="cover" />
-        {item.showHeartBadge && (
-          <View style={styles.heartBadge}>
-            <Heart color="#FFFFFF" size={9} strokeWidth={2.6} />
+        {item.avatarUrl ? (
+          <Image
+            source={{ uri: item.avatarUrl }}
+            style={styles.avatar}
+            resizeMode="cover"
+          />
+        ) : (
+          <View
+            style={[
+              styles.avatar,
+              {
+                backgroundColor: '#2A231F',
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+            ]}
+          >
+            <User color="#FFFFFF" size={18} strokeWidth={2} />
           </View>
         )}
+        <View style={styles.heartBadge}>
+          <Heart color="#FFFFFF" size={9} strokeWidth={2.6} />
+        </View>
       </TouchableOpacity>
 
       <Text style={styles.rowText}>
         <Text style={styles.bold}>{item.actor}</Text>
-        {item.others ? (
-          <>
-            {' and '}
-            <Text style={styles.bold}>{item.others}</Text>
-          </>
-        ) : null}
         {item.text}{' '}
         <Text style={styles.timeText}>{item.time}</Text>
       </Text>
 
-      <Image source={item.thumb} style={styles.thumb} resizeMode="cover" />
+      {item.thumbUri ? (
+        item.thumbIsVideo && Platform.OS === 'web' ? (
+          React.createElement('video', {
+            src: item.thumbUri,
+            muted: true,
+            playsInline: true,
+            style: {
+              width: 44,
+              height: 44,
+              borderRadius: 8,
+              objectFit: 'cover',
+              backgroundColor: '#F6ECE6',
+            },
+          })
+        ) : item.thumbIsVideo ? (
+          <View style={[styles.thumb, { overflow: 'hidden', backgroundColor: '#F6ECE6' }]}>
+            <ThumbVideoPreview uri={item.thumbUri} />
+          </View>
+        ) : (
+          <Image
+            source={{ uri: item.thumbUri }}
+            style={styles.thumb}
+            resizeMode="cover"
+          />
+        )
+      ) : (
+        <View style={[styles.thumb, { backgroundColor: '#F6ECE6' }]} />
+      )}
     </TouchableOpacity>
   );
 
@@ -202,25 +316,40 @@ export default function LikesNotificationsScreen({
           })}
         </View>
 
-        {/* Today */}
-        {todayItems.length > 0 && (
-          <>
-            <Text style={styles.sectionLabel}>TODAY</Text>
-            <View style={styles.card}>
-              {todayItems.map((item, idx) => renderRow(item, idx))}
-            </View>
-          </>
-        )}
-
-        {/* This Week */}
-        {weekItems.length > 0 && (
-          <>
-            <Text style={[styles.sectionLabel, styles.sectionSpacing]}>
-              THIS WEEK
+        {loading ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : todayItems.length === 0 && weekItems.length === 0 ? (
+          <View style={{ paddingVertical: 56, alignItems: 'center', gap: 8 }}>
+            <Heart color={colors.textSecondary} size={28} strokeWidth={1.6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              No likes yet
             </Text>
-            <View style={styles.card}>
-              {weekItems.map((item, idx) => renderRow(item, idx))}
-            </View>
+          </View>
+        ) : (
+          <>
+            {/* Today */}
+            {todayItems.length > 0 && (
+              <>
+                <Text style={styles.sectionLabel}>TODAY</Text>
+                <View style={styles.card}>
+                  {todayItems.map((item, idx) => renderRow(item, idx))}
+                </View>
+              </>
+            )}
+
+            {/* This Week */}
+            {weekItems.length > 0 && (
+              <>
+                <Text style={[styles.sectionLabel, styles.sectionSpacing]}>
+                  THIS WEEK
+                </Text>
+                <View style={styles.card}>
+                  {weekItems.map((item, idx) => renderRow(item, idx))}
+                </View>
+              </>
+            )}
           </>
         )}
       </ScrollView>

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +17,9 @@ import {
   Mail,
 } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession, setAuthSession } from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
 interface ChangeEmailScreenProps {
   onBack?: () => void;
@@ -26,14 +30,66 @@ export default function ChangeEmailScreen({
   onBack,
   onSendCode,
 }: ChangeEmailScreenProps) {
-  const [newEmail, setNewEmail] = useState('alex.design@icloud.com');
-  const [password, setPassword] = useState('••••••••••');
+  const session = getAuthSession();
+  const currentEmail = session.user?.email || session.email || '';
+  const isVerified = Boolean(session.user?.isVerified);
+
+  const [newEmail, setNewEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  const handleSendCode = async () => {
+    const cleanNew = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanNew)) {
+      setToastMsg('Please enter a valid new email address.');
+      return;
+    }
+    if (!password) {
+      setToastMsg('Please enter your current password.');
+      return;
+    }
+    if (!currentEmail) {
+      setToastMsg('Please sign in first.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/change-email', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentEmail: currentEmail.trim().toLowerCase(),
+          newEmail: cleanNew,
+          currentPassword: password,
+        }),
+      });
+      setAuthSession({
+        email: cleanNew,
+        user: session.user
+          ? { ...session.user, email: cleanNew, isVerified: false }
+          : null,
+      });
+      onSendCode?.();
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error ? err.message : 'Could not update email.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <AppToast
+        visible={Boolean(toastMsg)}
+        message={toastMsg}
+        onDismiss={() => setToastMsg('')}
+      />
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -66,10 +122,24 @@ export default function ChangeEmailScreen({
         <View style={styles.currentCard}>
           <View>
             <Text style={styles.currentLabel}>CURRENT EMAIL</Text>
-            <Text style={styles.currentEmail}>alex.morgan@kanso.studio</Text>
+            <Text style={styles.currentEmail}>
+              {currentEmail || 'Not signed in'}
+            </Text>
           </View>
-          <View style={styles.verifiedPill}>
-            <Text style={styles.verifiedText}>Verified</Text>
+          <View
+            style={[
+              styles.verifiedPill,
+              !isVerified && { backgroundColor: '#FEF3C7' },
+            ]}
+          >
+            <Text
+              style={[
+                styles.verifiedText,
+                !isVerified && { color: '#92400E' },
+              ]}
+            >
+              {isVerified ? 'Verified' : 'Unverified'}
+            </Text>
           </View>
         </View>
 
@@ -141,11 +211,16 @@ export default function ChangeEmailScreen({
       {/* Footer CTA */}
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.sendBtn}
-          onPress={onSendCode}
+          style={[styles.sendBtn, loading && { opacity: 0.7 }]}
+          onPress={handleSendCode}
+          disabled={loading}
           activeOpacity={0.85}
         >
-          <Text style={styles.sendBtnText}>Send Verification Code</Text>
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.sendBtnText}>Send Verification Code</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -8,48 +9,89 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Users } from 'lucide-react-native';
+import { ArrowLeft, User, Users } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
 
 interface FindFriendsScreenProps {
+  email?: string;
   onBack?: () => void;
   onSkip?: () => void;
   onContinue?: () => void;
 }
 
-const CREATORS = [
-  {
-    id: '1',
-    name: 'Alex Morgan',
-    handle: '@alex.morgan',
-    avatar: require('../../../assets/user_02.jpg'),
-  },
-  {
-    id: '2',
-    name: 'Daniel Smith',
-    handle: '@daniel.eats',
-    avatar: require('../../../assets/user_03.jpg'),
-  },
-  {
-    id: '3',
-    name: 'Olivia Martin',
-    handle: '@olivia.moves',
-    avatar: require('../../../assets/user_04.jpg'),
-  },
-];
+interface CreatorItem {
+  id: string;
+  fullName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  isVerified: boolean;
+  isFollowing: boolean;
+}
 
 export default function FindFriendsScreen({
+  email,
   onBack,
   onSkip,
   onContinue,
 }: FindFriendsScreenProps) {
   const [contactsConnected, setContactsConnected] = useState(false);
-  const [followingIds, setFollowingIds] = useState<string[]>(['2']);
+  const [creators, setCreators] = useState<CreatorItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const toggleFollow = (id: string) => {
-    setFollowingIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  useEffect(() => {
+    const query = email
+      ? `?email=${encodeURIComponent(email.trim().toLowerCase())}`
+      : '';
+    apiRequest<{ creators: CreatorItem[] }>(`/api/auth/suggested-creators${query}`)
+      .then((res) => {
+        if (res.data?.creators) {
+          setCreators(res.data.creators);
+        }
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Could not load creators.');
+      })
+      .finally(() => setLoading(false));
+  }, [email]);
+
+  const toggleFollow = async (targetUserId: string) => {
+    // Optimistic update
+    setCreators((prev) =>
+      prev.map((c) =>
+        c.id === targetUserId ? { ...c, isFollowing: !c.isFollowing } : c
+      )
     );
+
+    if (!email) return;
+
+    try {
+      const res = await apiRequest<{ isFollowing: boolean }>(
+        '/api/auth/toggle-follow',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            followerEmail: email.trim().toLowerCase(),
+            targetUserId,
+          }),
+        }
+      );
+      setCreators((prev) =>
+        prev.map((c) =>
+          c.id === targetUserId
+            ? { ...c, isFollowing: Boolean(res.data?.isFollowing) }
+            : c
+        )
+      );
+    } catch {
+      // Revert on error
+      setCreators((prev) =>
+        prev.map((c) =>
+          c.id === targetUserId ? { ...c, isFollowing: !c.isFollowing } : c
+        )
+      );
+    }
   };
 
   return (
@@ -126,9 +168,20 @@ export default function FindFriendsScreen({
         </View>
 
         {/* Suggested Creators List */}
+        {loading ? (
+          <ActivityIndicator color={colors.primary} size="large" style={{ marginVertical: 24 }} />
+        ) : error ? (
+          <Text style={{ fontSize: 12, color: colors.error, textAlign: 'center', marginVertical: 16 }}>
+            {error}
+          </Text>
+        ) : creators.length === 0 ? (
+          <View style={[styles.listCard, { padding: 20, alignItems: 'center' }]}>
+            <Text style={styles.creatorHandle}>No suggested creators yet.</Text>
+          </View>
+        ) : (
         <View style={styles.listCard}>
-          {CREATORS.map((creator, index) => {
-            const isFollowing = followingIds.includes(creator.id);
+          {creators.map((creator, index) => {
+            const isFollowing = creator.isFollowing;
             return (
               <View
                 key={creator.id}
@@ -138,16 +191,22 @@ export default function FindFriendsScreen({
                 ]}
               >
                 <View style={styles.creatorLeft}>
-                  <View style={styles.avatar}>
-                    <Image
-                      source={creator.avatar}
-                      style={styles.avatarImage}
-                      resizeMode="cover"
-                    />
+                  <View style={[styles.avatar, { alignItems: 'center', justifyContent: 'center' }]}>
+                    {creator.avatarUrl ? (
+                      <Image
+                        source={{ uri: creator.avatarUrl }}
+                        style={styles.avatarImage}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <User color={colors.textSecondary} size={20} strokeWidth={1.75} />
+                    )}
                   </View>
                   <View>
-                    <Text style={styles.creatorName}>{creator.name}</Text>
-                    <Text style={styles.creatorHandle}>{creator.handle}</Text>
+                    <Text style={styles.creatorName}>{creator.fullName}</Text>
+                    <Text style={styles.creatorHandle}>
+                      {creator.username ? `@${creator.username}` : 'New on Kanso'}
+                    </Text>
                   </View>
                 </View>
 
@@ -176,6 +235,7 @@ export default function FindFriendsScreen({
             );
           })}
         </View>
+        )}
       </ScrollView>
 
       {/* Footer Button */}

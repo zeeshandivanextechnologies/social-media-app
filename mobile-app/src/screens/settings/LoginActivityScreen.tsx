@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -14,46 +15,89 @@ import {
   Laptop,
   MapPin,
   Smartphone,
-  Tablet,
 } from 'lucide-react-native';
 import { colors, radius } from '../../theme';
+import { getAuthSession } from '../../services/authSession';
+import { apiRequest } from '../../services/api';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface LoginActivityScreenProps {
   onBack?: () => void;
 }
 
-const INITIAL_DEVICES = [
-  {
-    id: 'iphone',
-    name: 'iPhone 15 Pro',
-    meta: 'Kyoto, Japan \u00B7 Kanso iOS App',
-    active: true,
-    Icon: Smartphone,
-  },
-  {
-    id: 'macbook',
-    name: 'MacBook Air M3',
-    meta: 'Kyoto, Japan \u00B7 Yesterday at 19:40',
-    active: false,
-    Icon: Laptop,
-  },
-  {
-    id: 'ipad',
-    name: 'iPad Air',
-    meta: 'Tokyo, Japan \u00B7 Dec 24, 2026',
-    active: false,
-    Icon: Tablet,
-  },
-];
+interface DeviceSession {
+  id: string;
+  name: string;
+  meta: string;
+  active: boolean;
+  Icon: typeof Smartphone;
+}
 
 export default function LoginActivityScreen({
   onBack,
 }: LoginActivityScreenProps) {
-  const [devices, setDevices] = useState(INITIAL_DEVICES);
+  const session = getAuthSession();
+  const initialEmail = session.email || session.user?.email || '';
+  const [accountEmail, setAccountEmail] = useState(initialEmail);
+  const [devices, setDevices] = useState<DeviceSession[]>([
+    {
+      id: 'current',
+      name:
+        Platform.OS === 'web'
+          ? 'Web Browser'
+          : Platform.OS === 'ios'
+            ? 'iOS Device'
+            : 'Android Device',
+      meta: `${initialEmail || 'Signed-in account'} \u00B7 Kanso App`,
+      active: true,
+      Icon: Platform.OS === 'web' ? Laptop : Smartphone,
+    },
+  ]);
   const [alertDismissed, setAlertDismissed] = useState(false);
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: ToastType }>({
+    visible: false,
+    message: '',
+    type: 'info',
+  });
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      if (!initialEmail) return;
+      try {
+        const res = await apiRequest<{ user?: { email?: string; username?: string } }>(
+          `/api/auth/me?email=${encodeURIComponent(initialEmail)}`
+        );
+        if (!active) return;
+        const resolvedEmail = res.data?.user?.email || initialEmail;
+        setAccountEmail(resolvedEmail);
+        setDevices([
+          {
+            id: 'current',
+            name:
+              Platform.OS === 'web'
+                ? 'Web Browser'
+                : Platform.OS === 'ios'
+                  ? 'iOS Device'
+                  : 'Android Device',
+            meta: `${resolvedEmail} \u00B7 Kanso App`,
+            active: true,
+            Icon: Platform.OS === 'web' ? Laptop : Smartphone,
+          },
+        ]);
+      } catch {
+        // keep current device info
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [initialEmail]);
 
   const handleLogout = (id: string) => {
     setDevices((prev) => prev.filter((d) => d.id !== id));
+    setToast({ visible: true, message: 'Session logged out', type: 'info' });
   };
 
   return (
@@ -94,8 +138,8 @@ export default function LoginActivityScreen({
               <View style={styles.alertTextWrap}>
                 <Text style={styles.alertTitle}>Was this you?</Text>
                 <Text style={styles.alertMeta}>
-                  Chrome on Windows {'\u00B7'} Osaka, Japan {'\u00B7'} 2 hours
-                  ago
+                  {Platform.OS === 'web' ? 'Web Browser' : Platform.OS === 'ios' ? 'iOS Device' : 'Android Device'}{' '}
+                  {'\u00B7'} {accountEmail || 'Active session'}
                 </Text>
               </View>
             </View>
@@ -104,7 +148,10 @@ export default function LoginActivityScreen({
               <TouchableOpacity
                 style={styles.yesBtn}
                 activeOpacity={0.8}
-                onPress={() => setAlertDismissed(true)}
+                onPress={() => {
+                  setAlertDismissed(true);
+                  setToast({ visible: true, message: 'Login confirmed as yours', type: 'success' });
+                }}
               >
                 <Text style={styles.yesText}>This Was Me</Text>
               </TouchableOpacity>
@@ -112,7 +159,10 @@ export default function LoginActivityScreen({
               <TouchableOpacity
                 style={styles.noBtn}
                 activeOpacity={0.85}
-                onPress={() => setAlertDismissed(true)}
+                onPress={() => {
+                  setAlertDismissed(true);
+                  setToast({ visible: true, message: 'Please update your password to stay safe', type: 'info' });
+                }}
               >
                 <Text style={styles.noText}>This Wasn&apos;t Me</Text>
               </TouchableOpacity>
@@ -167,6 +217,13 @@ export default function LoginActivityScreen({
           </View>
         </View>
       </ScrollView>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

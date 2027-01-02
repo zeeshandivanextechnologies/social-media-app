@@ -3,49 +3,87 @@ import {
   Image,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Activity,
   Bookmark,
   Check,
   CheckCircle2,
   Contrast,
+  Folder,
   Library,
-  Sunrise,
+  Music,
   X,
 } from 'lucide-react-native';
 import { colors } from '../../theme';
 
 interface SaveAudioScreenProps {
+  audioTitle?: string;
+  artistName?: string;
+  durationLabel?: string;
+  coverUri?: string | null;
+  backgroundUri?: string | null;
   onClose?: () => void;
   onDone?: () => void;
   onViewSaved?: () => void;
 }
 
+interface FolderItem {
+  id: string;
+  label: string;
+}
+
 export default function SaveAudioScreen({
+  audioTitle = 'Original Audio',
+  artistName = 'Kanso Creator',
+  durationLabel = '0:30',
+  coverUri = null,
+  backgroundUri = null,
   onClose,
   onDone,
   onViewSaved,
 }: SaveAudioScreenProps) {
-  const [folders, setFolders] = useState<string[]>(['all', 'running']);
+  const [folderList, setFolderList] = useState<FolderItem[]>([
+    { id: 'all', label: 'All Saved Sounds' },
+  ]);
+  const [selectedFolders, setSelectedFolders] = useState<string[]>(['all']);
+  const [addingFolder, setAddingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
 
   const toggleFolder = (id: string) => {
-    setFolders((prev) =>
+    setSelectedFolders((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
+  };
+
+  const handleAddFolder = () => {
+    const trimmed = newFolderName.trim();
+    if (!trimmed) {
+      setAddingFolder(false);
+      return;
+    }
+    const id = `folder_${Date.now()}`;
+    setFolderList((prev) => [...prev, { id, label: trimmed }]);
+    setSelectedFolders((prev) => [...prev, id]);
+    setNewFolderName('');
+    setAddingFolder(false);
   };
 
   return (
     <View style={styles.root}>
       {/* Background Media */}
-      <Image
-        source={require('../../../assets/feed_02.png')}
-        style={styles.bgImage}
-        resizeMode="cover"
-      />
+      {backgroundUri ? (
+        <Image
+          source={{ uri: backgroundUri }}
+          style={styles.bgImage}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={[styles.bgImage, { backgroundColor: '#1F1B17' }]} />
+      )}
       <View style={styles.dimLayer} />
 
       <SafeAreaView style={styles.overlay} edges={['bottom']}>
@@ -80,14 +118,33 @@ export default function SaveAudioScreen({
 
           {/* Track Mini Card */}
           <View style={styles.trackCard}>
-            <Image
-              source={require('../../../assets/user_01.jpg')}
-              style={styles.cover}
-              resizeMode="cover"
-            />
+            {coverUri ? (
+              <Image
+                source={{ uri: coverUri }}
+                style={styles.cover}
+                resizeMode="cover"
+              />
+            ) : (
+              <View
+                style={[
+                  styles.cover,
+                  {
+                    backgroundColor: '#2A231F',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                ]}
+              >
+                <Music color="#FFFFFF" size={20} strokeWidth={1.8} />
+              </View>
+            )}
             <View style={styles.trackInfo}>
-              <Text style={styles.trackTitle}>Dawn Loop (Acoustic)</Text>
-              <Text style={styles.trackMeta}>Kanso Ambient · 0:24</Text>
+              <Text style={styles.trackTitle} numberOfLines={1}>
+                {audioTitle}
+              </Text>
+              <Text style={styles.trackMeta} numberOfLines={1}>
+                {artistName} · {durationLabel}
+              </Text>
             </View>
             <Bookmark
               color={colors.primary}
@@ -106,76 +163,91 @@ export default function SaveAudioScreen({
           {/* Add to Folder */}
           <View style={styles.folderHeader}>
             <Text style={styles.sectionLabel}>ADD TO FOLDER</Text>
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity
+              onPress={() => setAddingFolder((prev) => !prev)}
+              activeOpacity={0.7}
+            >
               <Text style={styles.newFolderText}>+ New folder</Text>
             </TouchableOpacity>
           </View>
 
+          {addingFolder ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                gap: 8,
+                marginBottom: 10,
+                alignItems: 'center',
+              }}
+            >
+              <TextInput
+                value={newFolderName}
+                onChangeText={setNewFolderName}
+                placeholder="Folder name..."
+                placeholderTextColor="#9CA3AF"
+                autoFocus
+                onSubmitEditing={handleAddFolder}
+                style={{
+                  flex: 1,
+                  height: 40,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: '#FFFFFF',
+                  paddingHorizontal: 12,
+                  fontSize: 13.5,
+                  color: colors.textPrimary,
+                }}
+              />
+              <TouchableOpacity
+                onPress={handleAddFolder}
+                activeOpacity={0.85}
+                style={{
+                  height: 40,
+                  paddingHorizontal: 14,
+                  borderRadius: 10,
+                  backgroundColor: colors.primary,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                  Add
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           <View style={styles.groupCard}>
-            <TouchableOpacity
-              style={[styles.row, styles.rowBorder]}
-              onPress={() => toggleFolder('all')}
-              activeOpacity={0.75}
-            >
-              <Library color={colors.primary} size={18} strokeWidth={2} />
-              <Text style={styles.rowTitle}>All Saved Sounds</Text>
-              <View
-                style={[
-                  styles.checkbox,
-                  folders.includes('all') && styles.checkboxSelected,
-                ]}
-              >
-                {folders.includes('all') && (
-                  <Check color="#FFFFFF" size={14} strokeWidth={2.75} />
-                )}
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.row, styles.rowBorder]}
-              onPress={() => toggleFolder('running')}
-              activeOpacity={0.75}
-            >
-              <Activity
-                color={colors.textSecondary}
-                size={18}
-                strokeWidth={2}
-              />
-              <Text style={styles.rowTitle}>Running & Tempo</Text>
-              <View
-                style={[
-                  styles.checkbox,
-                  folders.includes('running') && styles.checkboxSelected,
-                ]}
-              >
-                {folders.includes('running') && (
-                  <Check color="#FFFFFF" size={14} strokeWidth={2.75} />
-                )}
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.row}
-              onPress={() => toggleFolder('morning')}
-              activeOpacity={0.75}
-            >
-              <Sunrise
-                color={colors.textSecondary}
-                size={18}
-                strokeWidth={2}
-              />
-              <Text style={styles.rowTitle}>Morning Vlogs</Text>
-              <View
-                style={[
-                  styles.checkbox,
-                  folders.includes('morning') && styles.checkboxSelected,
-                ]}
-              >
-                {folders.includes('morning') && (
-                  <Check color="#FFFFFF" size={14} strokeWidth={2.75} />
-                )}
-              </View>
-            </TouchableOpacity>
+            {folderList.map((folder, index) => {
+              const isSelected = selectedFolders.includes(folder.id);
+              const isLast = index === folderList.length - 1;
+              return (
+                <TouchableOpacity
+                  key={folder.id}
+                  style={[styles.row, !isLast && styles.rowBorder]}
+                  onPress={() => toggleFolder(folder.id)}
+                  activeOpacity={0.75}
+                >
+                  {folder.id === 'all' ? (
+                    <Library color={colors.primary} size={18} strokeWidth={2} />
+                  ) : (
+                    <Folder color={colors.textSecondary} size={18} strokeWidth={2} />
+                  )}
+                  <Text style={styles.rowTitle}>{folder.label}</Text>
+                  <View
+                    style={[
+                      styles.checkbox,
+                      isSelected && styles.checkboxSelected,
+                    ]}
+                  >
+                    {isSelected && (
+                      <Check color="#FFFFFF" size={14} strokeWidth={2.75} />
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* Footer Buttons */}

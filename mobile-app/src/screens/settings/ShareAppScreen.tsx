@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  Linking,
+  Platform,
   SafeAreaView,
   ScrollView,
+  Share as RNShare,
   StatusBar,
   StyleSheet,
   Text,
@@ -18,6 +22,9 @@ import {
   Users,
 } from 'lucide-react-native';
 import { colors, radius } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession, SessionUser } from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface ShareAppScreenProps {
   onBack?: () => void;
@@ -28,7 +35,93 @@ export default function ShareAppScreen({
   onBack,
   onOpenQr,
 }: ShareAppScreenProps) {
+  const [user, setUser] = useState<SessionUser | null>(getAuthSession().user);
+  const [loading, setLoading] = useState(!getAuthSession().user);
   const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
+
+  const showToast = (message: string, type: ToastType = 'info') => {
+    setToast({ visible: true, message, type });
+  };
+
+  useEffect(() => {
+    const session = getAuthSession();
+    const headers: Record<string, string> = {};
+    if (session.accessToken) {
+      headers.Authorization = `Bearer ${session.accessToken}`;
+    }
+    const query =
+      !session.accessToken && session.email
+        ? `?email=${encodeURIComponent(session.email)}`
+        : '';
+
+    if (!session.accessToken && !session.email) {
+      setLoading(false);
+      return;
+    }
+
+    apiRequest<{ user: SessionUser }>(`/api/auth/me${query}`, { headers })
+      .then((res) => {
+        if (res.data?.user) setUser(res.data.user);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handle = user?.username || user?.id || '';
+  const inviteUrl = handle ? `https://kanso.app/invite/${handle}` : '';
+  const shareMessage = inviteUrl
+    ? `Join me on Kanso! Follow me using my invite link: ${inviteUrl}`
+    : 'Join me on Kanso!';
+
+  const handleCopy = async () => {
+    if (!inviteUrl) return;
+    try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(inviteUrl);
+      }
+      setCopied(true);
+      showToast('Invite link copied!', 'success');
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      showToast('Could not copy link.', 'error');
+    }
+  };
+
+  const handleNativeShare = async () => {
+    try {
+      await RNShare.share({
+        title: 'Invite Friends to Kanso',
+        message: shareMessage,
+        url: inviteUrl || undefined,
+      });
+    } catch {
+      handleCopy();
+    }
+  };
+
+  const handleSms = async () => {
+    const url = `sms:?body=${encodeURIComponent(shareMessage)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      showToast('Messages app is not available.', 'info');
+    }
+  };
+
+  const handleEmail = async () => {
+    const subject = encodeURIComponent('Join me on Kanso');
+    const body = encodeURIComponent(shareMessage);
+    try {
+      await Linking.openURL(`mailto:?subject=${subject}&body=${body}`);
+    } catch {
+      showToast('Email app is not available.', 'info');
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -73,15 +166,20 @@ export default function ShareAppScreen({
         <View style={styles.linkCard}>
           <View style={styles.linkInfo}>
             <Text style={styles.linkLabel}>Your Invite Link</Text>
-            <Text style={styles.linkUrl} numberOfLines={1}>
-              https://kanso.social/invite/alex94
-            </Text>
+            {loading ? (
+              <ActivityIndicator color={colors.primary} size="small" />
+            ) : (
+              <Text style={styles.linkUrl} numberOfLines={1}>
+                {inviteUrl || 'Sign in to get your invite link'}
+              </Text>
+            )}
           </View>
 
           <TouchableOpacity
             style={[styles.copyBtn, copied && styles.copiedBtn]}
             activeOpacity={0.85}
-            onPress={() => setCopied(true)}
+            disabled={!inviteUrl}
+            onPress={handleCopy}
           >
             <Text style={[styles.copyText, copied && styles.copiedText]}>
               {copied ? 'Copied' : 'Copy'}
@@ -92,12 +190,20 @@ export default function ShareAppScreen({
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Share Via</Text>
           <View style={styles.shareRow}>
-            <TouchableOpacity style={styles.shareCard} activeOpacity={0.75}>
+            <TouchableOpacity
+              style={styles.shareCard}
+              activeOpacity={0.75}
+              onPress={handleSms}
+            >
               <MessageSquareText color={colors.primary} size={20} />
               <Text style={styles.shareLabel}>Messages</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.shareCard} activeOpacity={0.75}>
+            <TouchableOpacity
+              style={styles.shareCard}
+              activeOpacity={0.75}
+              onPress={handleEmail}
+            >
               <Mail color="#0D5C54" size={20} />
               <Text style={styles.shareLabel}>Email</Text>
             </TouchableOpacity>
@@ -111,7 +217,11 @@ export default function ShareAppScreen({
               <Text style={styles.shareLabel}>QR Code</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.shareCard} activeOpacity={0.75}>
+            <TouchableOpacity
+              style={styles.shareCard}
+              activeOpacity={0.75}
+              onPress={handleNativeShare}
+            >
               <Share color={colors.textPrimary} size={20} />
               <Text style={styles.shareLabel}>More</Text>
             </TouchableOpacity>
@@ -123,11 +233,19 @@ export default function ShareAppScreen({
         <TouchableOpacity
           style={styles.shareBtn}
           activeOpacity={0.85}
-          onPress={() => setCopied(true)}
+          disabled={!inviteUrl}
+          onPress={handleNativeShare}
         >
           <Text style={styles.shareBtnText}>Share Invite Link</Text>
         </TouchableOpacity>
       </View>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

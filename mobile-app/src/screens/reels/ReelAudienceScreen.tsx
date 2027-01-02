@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -16,20 +16,69 @@ import {
   Users,
 } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
+
+interface ReelAudienceSettings {
+  audience: 'everyone' | 'followers' | 'close';
+  allowRemix: boolean;
+  allowAudioReuse: boolean;
+  allowDownloads: boolean;
+}
 
 interface ReelAudienceScreenProps {
+  initialSettings?: Partial<ReelAudienceSettings>;
   onBack?: () => void;
-  onSave?: () => void;
+  onSave?: (settings: ReelAudienceSettings) => void;
 }
 
 export default function ReelAudienceScreen({
+  initialSettings,
   onBack,
   onSave,
 }: ReelAudienceScreenProps) {
-  const [audience, setAudience] = useState<'everyone' | 'followers' | 'close'>('everyone');
-  const [allowRemix, setAllowRemix] = useState(true);
-  const [allowAudioReuse, setAllowAudioReuse] = useState(true);
-  const [allowDownloads, setAllowDownloads] = useState(false);
+  const [audience, setAudience] = useState<'everyone' | 'followers' | 'close'>(
+    initialSettings?.audience || 'everyone'
+  );
+  const [allowRemix, setAllowRemix] = useState(
+    initialSettings?.allowRemix ?? true
+  );
+  const [allowAudioReuse, setAllowAudioReuse] = useState(
+    initialSettings?.allowAudioReuse ?? true
+  );
+  const [allowDownloads, setAllowDownloads] = useState(
+    initialSettings?.allowDownloads ?? false
+  );
+  const [followersCount, setFollowersCount] = useState<number | null>(null);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
+
+  useEffect(() => {
+    const session = getAuthSession();
+    const headers: Record<string, string> = {};
+    if (session.accessToken) {
+      headers.Authorization = `Bearer ${session.accessToken}`;
+    }
+    const q =
+      !session.accessToken && session.email
+        ? `?email=${encodeURIComponent(session.email)}`
+        : '';
+    if (!session.accessToken && !session.email) return;
+
+    apiRequest<{ user: { followersCount?: number } }>(`/api/auth/me${q}`, {
+      headers,
+    })
+      .then((res) => {
+        if (typeof res.data?.user?.followersCount === 'number') {
+          setFollowersCount(res.data.user.followersCount);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -101,7 +150,9 @@ export default function ReelAudienceScreen({
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Followers Only</Text>
               <Text style={styles.rowSubtitle}>
-                Only visible to your followers
+                {followersCount !== null
+                  ? `Visible to your ${followersCount} followers`
+                  : 'Only visible to your followers'}
               </Text>
             </View>
             <View
@@ -124,7 +175,9 @@ export default function ReelAudienceScreen({
             </View>
             <View style={styles.rowInfo}>
               <Text style={styles.rowTitle}>Close Friends</Text>
-              <Text style={styles.rowSubtitle}>Your 14 close friends</Text>
+              <Text style={styles.rowSubtitle}>
+                Only visible to your close friends list
+              </Text>
             </View>
             <View
               style={[
@@ -209,12 +262,33 @@ export default function ReelAudienceScreen({
 
         <TouchableOpacity
           style={styles.saveBtn}
-          onPress={onSave}
+          onPress={() => {
+            setToast({
+              visible: true,
+              message: 'Reel audience settings saved!',
+              type: 'success',
+            });
+            setTimeout(() => {
+              onSave?.({
+                audience,
+                allowRemix,
+                allowAudioReuse,
+                allowDownloads,
+              });
+            }, 450);
+          }}
           activeOpacity={0.85}
         >
           <Text style={styles.saveText}>Save Audience</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

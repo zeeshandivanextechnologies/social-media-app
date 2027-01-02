@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -11,18 +12,69 @@ import {
 } from 'react-native';
 import { ArrowLeft, Contrast, Star } from 'lucide-react-native';
 import { colors, radius } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
 
 interface RateAppScreenProps {
   onBack?: () => void;
   onSubmit?: () => void;
 }
 
+const RATING_LABELS: Record<number, string> = {
+  1: 'Needs work',
+  2: 'Fair',
+  3: 'Good',
+  4: 'Great',
+  5: 'Loved it!',
+};
+
 export default function RateAppScreen({
   onBack,
   onSubmit,
 }: RateAppScreenProps) {
-  const [stars, setStars] = useState(4);
+  const [stars, setStars] = useState(0);
   const [review, setReview] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState<{
+    visible: boolean;
+    message: string;
+    type: ToastType;
+  }>({ visible: false, message: '', type: 'info' });
+
+  const showToast = (message: string, type: ToastType = 'info') => {
+    setToast({ visible: true, message, type });
+  };
+
+  const handleSubmit = async () => {
+    if (stars < 1 || submitting) {
+      showToast('Please tap a star to rate Kanso.', 'info');
+      return;
+    }
+
+    const session = getAuthSession();
+    setSubmitting(true);
+    try {
+      await apiRequest('/api/auth/rate-app', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: session.email || session.user?.email || '',
+          stars,
+          review: review.trim(),
+        }),
+      });
+      showToast('Thank you for rating Kanso!', 'success');
+      setTimeout(() => {
+        (onSubmit ?? onBack)?.();
+      }, 650);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to submit rating.';
+      showToast(msg, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -62,7 +114,9 @@ export default function RateAppScreen({
           </View>
           <Text style={styles.heroTitle}>Enjoying Kanso?</Text>
           <Text style={styles.heroSubtitle}>
-            Tap a star to rate your experience on the App Store.
+            {stars > 0
+              ? RATING_LABELS[stars]
+              : 'Tap a star to rate your experience.'}
           </Text>
 
           <View style={styles.starsRow}>
@@ -77,6 +131,7 @@ export default function RateAppScreen({
                 >
                   <Star
                     color={active ? '#B45309' : colors.textSecondary}
+                    fill={active ? '#B45309' : 'transparent'}
                     size={28}
                   />
                 </TouchableOpacity>
@@ -101,11 +156,19 @@ export default function RateAppScreen({
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={styles.submitBtn}
+          style={[
+            styles.submitBtn,
+            (stars < 1 || submitting) && styles.submitBtnDisabled,
+          ]}
           activeOpacity={0.85}
-          onPress={onSubmit ?? onBack}
+          disabled={stars < 1 || submitting}
+          onPress={handleSubmit}
         >
-          <Text style={styles.submitText}>Submit Rating</Text>
+          {submitting ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.submitText}>Submit Rating</Text>
+          )}
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -116,6 +179,13 @@ export default function RateAppScreen({
           <Text style={styles.laterText}>Maybe Later</Text>
         </TouchableOpacity>
       </View>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }
@@ -225,6 +295,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  submitBtnDisabled: {
+    opacity: 0.45,
   },
   submitText: {
     color: '#FFFFFF',

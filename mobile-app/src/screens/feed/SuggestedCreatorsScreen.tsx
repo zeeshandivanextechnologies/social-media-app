@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -8,8 +9,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, BadgeCheck, Moon } from 'lucide-react-native';
+import { ArrowLeft, BadgeCheck, Moon, User } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 interface SuggestedCreatorsScreenProps {
   onBack?: () => void;
@@ -17,52 +20,70 @@ interface SuggestedCreatorsScreenProps {
   onOpenProfile?: () => void;
 }
 
-const CREATORS = [
-  {
-    id: '1',
-    name: 'Sophia Wilson',
-    handle: '@sophia.studio',
-    reason: 'Followed by Alex Morgan + 4 others',
-    verified: true,
-    avatar: require('../../../assets/user_01.jpg'),
-  },
-  {
-    id: '2',
-    name: 'Daniel Smith',
-    handle: '@daniel.eats',
-    reason: 'Popular in Culinary & Travel',
-    verified: false,
-    avatar: require('../../../assets/user_03.jpg'),
-  },
-  {
-    id: '3',
-    name: 'Olivia Martin',
-    handle: '@olivia.moves',
-    reason: 'Followed by Daniel Smith',
-    verified: true,
-    avatar: require('../../../assets/user_04.jpg'),
-  },
-  {
-    id: '4',
-    name: 'Alex Morgan',
-    handle: '@alex.morgan',
-    reason: 'Popular in Photography',
-    verified: true,
-    avatar: require('../../../assets/user_02.jpg'),
-  },
-];
+interface CreatorItem {
+  id: string;
+  fullName: string;
+  username: string | null;
+  avatarUrl: string | null;
+  isVerified?: boolean;
+  isFollowing?: boolean;
+}
 
 export default function SuggestedCreatorsScreen({
   onBack,
   onToggleTheme,
   onOpenProfile,
 }: SuggestedCreatorsScreenProps) {
-  const [followingIds, setFollowingIds] = useState<string[]>(['3']);
+  const [creators, setCreators] = useState<CreatorItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const toggleFollow = (id: string) => {
-    setFollowingIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+  const loadCreators = useCallback(async () => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    const query = email ? `?email=${encodeURIComponent(email)}` : '';
+    try {
+      const res = await apiRequest<{ creators: CreatorItem[] }>(
+        `/api/auth/suggested-creators${query}`
+      );
+      setCreators(res.data?.creators || []);
+    } catch {
+      // Keep current list on error
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCreators();
+  }, [loadCreators]);
+
+  const toggleFollow = async (targetUserId: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email;
+    setCreators((prev) =>
+      prev.map((c) =>
+        c.id === targetUserId ? { ...c, isFollowing: !c.isFollowing } : c
+      )
     );
+    if (!email) return;
+    try {
+      const res = await apiRequest<{ isFollowing: boolean }>(
+        '/api/auth/toggle-follow',
+        {
+          method: 'POST',
+          body: JSON.stringify({ followerEmail: email, targetUserId }),
+        }
+      );
+      if (res.data) {
+        setCreators((prev) =>
+          prev.map((c) =>
+            c.id === targetUserId
+              ? { ...c, isFollowing: res.data!.isFollowing }
+              : c
+          )
+        );
+      }
+    } catch {
+      loadCreators();
+    }
   };
 
   return (
@@ -96,70 +117,100 @@ export default function SuggestedCreatorsScreen({
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.subtitle}>
-          Recommended based on your interests in Photography, Architecture, and
-          Travel.
+          Recommended creators to follow on Kanso.
         </Text>
 
-        {/* Creators List Card */}
-        <View style={styles.card}>
-          {CREATORS.map((creator, index) => {
-            const isFollowing = followingIds.includes(creator.id);
-            return (
-              <View
-                key={creator.id}
-                style={[styles.row, index > 0 && styles.rowDivider]}
-              >
-                <TouchableOpacity
-                  style={styles.rowLeft}
-                  onPress={onOpenProfile}
-                  activeOpacity={0.75}
+        {loading ? (
+          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : creators.length === 0 ? (
+          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+            <Text style={styles.subtitle}>No suggested creators right now.</Text>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            {creators.map((creator, index) => {
+              const isFollowing = Boolean(creator.isFollowing);
+              const avatarUri =
+                creator.avatarUrl && !creator.avatarUrl.startsWith('blob:')
+                  ? creator.avatarUrl
+                  : null;
+              return (
+                <View
+                  key={creator.id}
+                  style={[styles.row, index > 0 && styles.rowDivider]}
                 >
-                  <View style={styles.avatar}>
-                    <Image
-                      source={creator.avatar}
-                      style={styles.avatarImage}
-                      resizeMode="cover"
-                    />
-                  </View>
-                  <View style={styles.info}>
-                    <View style={styles.nameRow}>
-                      <Text style={styles.name}>{creator.name}</Text>
-                      {creator.verified && (
-                        <BadgeCheck
-                          color={colors.primary}
-                          size={15}
-                          strokeWidth={2}
+                  <TouchableOpacity
+                    style={styles.rowLeft}
+                    onPress={onOpenProfile}
+                    activeOpacity={0.75}
+                  >
+                    <View style={styles.avatar}>
+                      {avatarUri ? (
+                        <Image
+                          source={{ uri: avatarUri }}
+                          style={styles.avatarImage}
+                          resizeMode="cover"
                         />
+                      ) : (
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <User
+                            color={colors.textSecondary}
+                            size={22}
+                            strokeWidth={1.8}
+                          />
+                        </View>
                       )}
                     </View>
-                    <Text style={styles.handle}>{creator.handle}</Text>
-                    <Text style={styles.reason} numberOfLines={2}>
-                      {creator.reason}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
+                    <View style={styles.info}>
+                      <View style={styles.nameRow}>
+                        <Text style={styles.name}>{creator.fullName}</Text>
+                        {creator.isVerified && (
+                          <BadgeCheck
+                            color={colors.primary}
+                            size={15}
+                            strokeWidth={2}
+                          />
+                        )}
+                      </View>
+                      <Text style={styles.handle}>
+                        @{creator.username || 'user'}
+                      </Text>
+                      <Text style={styles.reason} numberOfLines={2}>
+                        Suggested for you
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.followButton,
-                    isFollowing && styles.followButtonOutline,
-                  ]}
-                  onPress={() => toggleFollow(creator.id)}
-                  activeOpacity={0.8}
-                >
-                  <Text
+                  <TouchableOpacity
                     style={[
-                      styles.followText,
-                      isFollowing && styles.followTextOutline,
+                      styles.followButton,
+                      isFollowing && styles.followButtonOutline,
                     ]}
+                    onPress={() => toggleFollow(creator.id)}
+                    activeOpacity={0.8}
                   >
-                    {isFollowing ? 'Following' : 'Follow'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            );
-          })}
-        </View>
+                    <Text
+                      style={[
+                        styles.followText,
+                        isFollowing && styles.followTextOutline,
+                      ]}
+                    >
+                      {isFollowing ? 'Following' : 'Follow'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

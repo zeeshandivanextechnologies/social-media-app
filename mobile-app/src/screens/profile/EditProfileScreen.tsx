@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -12,8 +13,16 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Camera, Contrast, X } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Camera, Contrast, User, X } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import {
+  getAuthSession,
+  SessionUser,
+  setAuthSession,
+} from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
 interface EditProfileScreenProps {
   onClose?: () => void;
@@ -26,19 +35,97 @@ export default function EditProfileScreen({
   onSave,
   onToggleTheme,
 }: EditProfileScreenProps) {
-  const [name, setName] = useState('Alex Morgan');
-  const [username, setUsername] = useState('alex.morgan');
-  const [bio, setBio] = useState(
-    'Documenting calm architecture, morning runs, and 35mm street frames across Kyoto & Copenhagen.'
+  const sessionUser = getAuthSession().user;
+  const [name, setName] = useState(sessionUser?.fullName || '');
+  const [username, setUsername] = useState(sessionUser?.username || '');
+  const [bio, setBio] = useState(sessionUser?.bio || '');
+  const [website, setWebsite] = useState(sessionUser?.website || '');
+  const [avatarUri, setAvatarUri] = useState<string | null>(
+    sessionUser?.avatarUrl || null
   );
-  const [website, setWebsite] = useState('https://kanso.app/alexmorgan');
   const [showCategory, setShowCategory] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [focusedField, setFocusedField] = useState<
     'name' | 'username' | 'bio' | 'website' | null
   >(null);
 
+  const handlePickAvatar = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError('Gallery permission is required to change your photo.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.5,
+      base64: true,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      const permanentUri = asset.base64
+        ? `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`
+        : asset.uri;
+      setAvatarUri(permanentUri);
+    }
+  };
+
+  const handleSave = async () => {
+    const email = getAuthSession().email || sessionUser?.email;
+    if (!email) {
+      setError('Please sign in to update your profile.');
+      return;
+    }
+    if (name.trim().length < 2) {
+      setError('Name must be at least 2 characters.');
+      return;
+    }
+
+    setError('');
+    setSaving(true);
+    try {
+      const res = await apiRequest<{ user: SessionUser }>(
+        '/api/auth/complete-profile',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            fullName: name.trim(),
+            ...(username.trim()
+              ? { username: username.trim().replace(/^@/, '').toLowerCase() }
+              : {}),
+            bio: bio.trim(),
+            website: website.trim(),
+            ...(avatarUri ? { avatarUrl: avatarUri } : {}),
+          }),
+        }
+      );
+      if (res.data?.user) {
+        setAuthSession({
+          user: { ...sessionUser, ...res.data.user },
+        });
+      }
+      onSave?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not update profile.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <AppToast
+        visible={Boolean(error)}
+        message={error}
+        onDismiss={() => setError('')}
+      />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -71,8 +158,16 @@ export default function EditProfileScreen({
               />
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={onSave ?? onClose} activeOpacity={0.7}>
-              <Text style={styles.headerSaveText}>Save</Text>
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={saving}
+              activeOpacity={0.7}
+            >
+              {saving ? (
+                <ActivityIndicator color={colors.primary} size="small" />
+              ) : (
+                <Text style={styles.headerSaveText}>Save</Text>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -86,20 +181,27 @@ export default function EditProfileScreen({
           <View style={styles.avatarSection}>
             <TouchableOpacity
               style={styles.avatarWrapper}
+              onPress={handlePickAvatar}
               activeOpacity={0.85}
               accessibilityLabel="Change profile photo"
             >
-              <Image
-                source={require('../../../assets/user_01.jpg')}
-                style={styles.avatarImage}
-                resizeMode="cover"
-              />
+              {avatarUri && !avatarUri.startsWith('blob:') ? (
+                <Image
+                  source={{ uri: avatarUri }}
+                  style={styles.avatarImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={[styles.avatarImage, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card }]}>
+                  <User color={colors.textSecondary} size={34} strokeWidth={1.75} />
+                </View>
+              )}
               <View style={styles.cameraBadge}>
                 <Camera color={colors.buttonText} size={15} strokeWidth={2} />
               </View>
             </TouchableOpacity>
 
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.7}>
               <Text style={styles.changePhotoText}>Change profile photo</Text>
             </TouchableOpacity>
           </View>
@@ -216,11 +318,16 @@ export default function EditProfileScreen({
         {/* Footer Save Changes Button */}
         <View style={styles.footer}>
           <TouchableOpacity
-            style={styles.saveButton}
-            onPress={onSave ?? onClose}
+            style={[styles.saveButton, saving && { opacity: 0.7 }]}
+            onPress={handleSave}
+            disabled={saving}
             activeOpacity={0.85}
           >
-            <Text style={styles.saveButtonText}>Save Changes</Text>
+            {saving ? (
+              <ActivityIndicator color={colors.buttonText} size="small" />
+            ) : (
+              <Text style={styles.saveButtonText}>Save Changes</Text>
+            )}
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>

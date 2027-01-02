@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,20 +16,60 @@ import {
   UserCircle,
 } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import {
+  getAuthSession,
+  SessionUser,
+  setAuthSession,
+} from '../../services/authSession';
 
 interface AccountCenterScreenProps {
   onBack?: () => void;
+  onEditEmail?: () => void;
   onEditPhone?: () => void;
+  onEditUsername?: () => void;
   onOpenConnectedAccounts?: () => void;
 }
 
 export default function AccountCenterScreen({
   onBack,
+  onEditEmail,
   onEditPhone,
+  onEditUsername,
   onOpenConnectedAccounts,
 }: AccountCenterScreenProps) {
+  const [user, setUser] = useState<SessionUser | null>(getAuthSession().user);
+  const [loading, setLoading] = useState(!getAuthSession().user);
   const [accountType, setAccountType] = useState<'Creator Account' | 'Personal Account'>('Creator Account');
-  const [googleLinked, setGoogleLinked] = useState(false);
+
+  useEffect(() => {
+    const session = getAuthSession();
+    const headers: Record<string, string> = {};
+    if (session.accessToken) {
+      headers.Authorization = `Bearer ${session.accessToken}`;
+    }
+    const query =
+      !session.accessToken && session.email
+        ? `?email=${encodeURIComponent(session.email)}`
+        : '';
+
+    if (!session.accessToken && !session.email) {
+      setLoading(false);
+      return;
+    }
+
+    apiRequest<{ user: SessionUser }>(`/api/auth/me${query}`, { headers })
+      .then((res) => {
+        if (res.data?.user) {
+          setUser(res.data.user);
+          setAuthSession({ user: res.data.user });
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const isVerified = Boolean(user?.isVerified);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -59,33 +100,74 @@ export default function AccountCenterScreen({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {loading ? (
+          <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : (
+        <>
         {/* CONTACT & IDENTITY */}
         <Text style={styles.sectionLabel}>CONTACT & IDENTITY</Text>
         <View style={styles.groupCard}>
-          <View style={[styles.infoRow, styles.rowBorder]}>
+          <TouchableOpacity
+            style={[styles.infoRow, styles.rowBorder]}
+            onPress={onEditEmail}
+            activeOpacity={0.75}
+          >
             <View style={styles.infoLeft}>
               <Text style={styles.infoLabel}>Email Address</Text>
-              <Text style={styles.infoValue}>alex.morgan@kanso.studio</Text>
+              <Text style={styles.infoValue}>
+                {user?.email || 'Not added'}
+              </Text>
             </View>
-            <View style={styles.verifiedPill}>
-              <Text style={styles.verifiedText}>Verified</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View
+                style={[
+                  styles.verifiedPill,
+                  !isVerified && { backgroundColor: '#FEF3C7' },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.verifiedText,
+                    !isVerified && { color: '#92400E' },
+                  ]}
+                >
+                  {isVerified ? 'Verified' : 'Unverified'}
+                </Text>
+              </View>
+              <ChevronRight
+                color={colors.textSecondary}
+                size={18}
+                strokeWidth={2}
+              />
             </View>
-          </View>
+          </TouchableOpacity>
 
           <View style={[styles.infoRow, styles.rowBorder]}>
             <View style={styles.infoLeft}>
               <Text style={styles.infoLabel}>Phone Number</Text>
-              <Text style={styles.infoValue}>+1 (415) 890-4412</Text>
+              <Text style={styles.infoValue}>
+                {user?.phone || 'Not added'}
+              </Text>
             </View>
             <TouchableOpacity onPress={onEditPhone} activeOpacity={0.7}>
-              <Text style={styles.editText}>Edit</Text>
+              <Text style={styles.editText}>
+                {user?.phone ? 'Edit' : 'Add'}
+              </Text>
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={styles.infoRow} activeOpacity={0.75}>
+          <TouchableOpacity
+            style={styles.infoRow}
+            onPress={onEditUsername}
+            activeOpacity={0.75}
+          >
             <View style={styles.infoLeft}>
-              <Text style={styles.infoLabel}>Date of Birth</Text>
-              <Text style={styles.infoValue}>October 14, 1995</Text>
+              <Text style={styles.infoLabel}>Username</Text>
+              <Text style={styles.infoValue}>
+                {user?.username ? `@${user.username}` : 'Not set'}
+              </Text>
             </View>
             <ChevronRight
               color={colors.textSecondary}
@@ -135,7 +217,7 @@ export default function AccountCenterScreen({
           <View style={[styles.loginRow, styles.rowBorder]}>
             <KeyRound color={colors.textSecondary} size={18} strokeWidth={1.9} />
             <Text style={styles.loginTitle}>Apple ID</Text>
-            <Text style={styles.connectedText}>Connected</Text>
+            <Text style={styles.linkText}>Coming soon</Text>
           </View>
 
           <TouchableOpacity
@@ -149,13 +231,11 @@ export default function AccountCenterScreen({
               strokeWidth={1.9}
             />
             <Text style={styles.loginTitle}>Google Account</Text>
-            <Text
-              style={googleLinked ? styles.connectedText : styles.linkText}
-            >
-              {googleLinked ? 'Connected' : 'Link'}
-            </Text>
+            <Text style={styles.linkText}>Link</Text>
           </TouchableOpacity>
         </View>
+        </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

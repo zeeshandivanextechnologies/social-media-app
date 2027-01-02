@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ImageBackground,
+  ActivityIndicator,
+  Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,39 +12,38 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
+  Bookmark,
   Contrast,
-  MoreVertical,
+  Film,
   Play,
 } from 'lucide-react-native';
 import { colors } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+import AppToast, { ToastType } from '../../components/AppToast';
 
-const SAVED_VIDEOS = [
-  {
-    id: '1',
-    title: 'Designing Calm Timber Spaces',
-    meta: '@olivia.arch · Saved 2d ago',
-    duration: '12:40',
-    image: require('../../../assets/feed_02.png'),
-  },
-  {
-    id: '2',
-    title: 'Pour-Over Water Chemistry 101',
-    meta: '@daniel.brew · Saved 5d ago',
-    duration: '08:15',
-    image: require('../../../assets/onboarding_03.png'),
-  },
-  {
-    id: '3',
-    title: 'Zone 2 Trail Pacing Breakdown',
-    meta: '@alex.runs · Saved 1w ago',
-    duration: '15:04',
-    image: require('../../../assets/feed_01.png'),
-  },
-];
+interface DynamicSavedVideo {
+  id: string;
+  title: string;
+  meta: string;
+  mediaUri: string;
+  isVideo: boolean;
+  likesCount: number;
+}
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
 
 interface SavedVideosScreenProps {
   onBack?: () => void;
-  onOpenVideo?: () => void;
+  onOpenVideo?: (postId?: string) => void;
   onToggleTheme?: () => void;
 }
 
@@ -51,6 +52,104 @@ export default function SavedVideosScreen({
   onOpenVideo,
   onToggleTheme,
 }: SavedVideosScreenProps) {
+  const [videos, setVideos] = useState<DynamicSavedVideo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: ToastType }>({
+    visible: false,
+    message: '',
+    type: 'info',
+  });
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const email = getAuthSession().email || getAuthSession().user?.email || '';
+        const query = email ? `?email=${encodeURIComponent(email)}` : '';
+        const [res, savedRes] = await Promise.all([
+          apiRequest<{
+            posts: Array<{
+              id: string;
+              type?: string;
+              caption?: string | null;
+              imageUrl: string;
+              imageUrls?: string[];
+              likesCount?: number;
+              author?: { username?: string | null; fullName?: string | null } | null;
+            }>;
+          }>(`/api/posts${query}`),
+          email
+            ? apiRequest<{ postIds: string[] }>(`/api/posts/saved${query}`).catch(
+                () => ({ data: { postIds: [] as string[] } })
+              )
+            : Promise.resolve({ data: { postIds: [] as string[] } }),
+        ]);
+        if (!active) return;
+        const savedSet = new Set(savedRes.data?.postIds || []);
+        const list = res.data?.posts || [];
+        const mapped: DynamicSavedVideo[] = [];
+        for (const p of list) {
+          if (!savedSet.has(p.id)) continue;
+          let uri = p.imageUrls && p.imageUrls.length > 0 ? p.imageUrls[0] : p.imageUrl;
+          if (uri && uri.trim().startsWith('{')) {
+            try {
+              const parsed = JSON.parse(uri) as {
+                remix?: boolean;
+                mediaUri?: string;
+                coverUri?: string;
+              };
+              if (parsed.coverUri) uri = parsed.coverUri;
+              else if (parsed.mediaUri) uri = parsed.mediaUri;
+            } catch {
+              // ignore
+            }
+          }
+          if (!uri || uri.startsWith('blob:')) continue;
+          const isVid = isVideoUri(uri);
+          if (isVid || p.type === 'reel') {
+            mapped.push({
+              id: p.id,
+              title: (p.caption || 'Saved Video').trim() || 'Saved Video',
+              meta: `@${p.author?.username || p.author?.fullName || 'user'} · ${p.likesCount ?? 0} likes`,
+              mediaUri: uri,
+              isVideo: isVid,
+              likesCount: p.likesCount ?? 0,
+            });
+          }
+        }
+        setVideos(mapped);
+      } catch {
+        // leave empty
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleUnsave = async (postId: string) => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    if (!email) {
+      setToast({ visible: true, message: 'Please sign in first', type: 'error' });
+      return;
+    }
+    const prev = videos;
+    setVideos((list) => list.filter((v) => v.id !== postId));
+    try {
+      await apiRequest(
+        `/api/posts/saved?email=${encodeURIComponent(email)}&postId=${encodeURIComponent(postId)}`,
+        { method: 'DELETE' }
+      );
+      setToast({ visible: true, message: 'Removed from saved videos', type: 'success' });
+    } catch {
+      setVideos(prev);
+      setToast({ visible: true, message: 'Could not unsave video', type: 'error' });
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* Header */}
@@ -69,7 +168,9 @@ export default function SavedVideosScreen({
 
         <View style={styles.headerRight}>
           <View style={styles.countPill}>
-            <Text style={styles.countPillText}>9 videos</Text>
+            <Text style={styles.countPillText}>
+              {videos.length} {videos.length === 1 ? 'video' : 'videos'}
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.iconButton}
@@ -86,49 +187,116 @@ export default function SavedVideosScreen({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.list}>
-          {SAVED_VIDEOS.map((video) => (
-            <TouchableOpacity
-              key={video.id}
-              style={styles.card}
-              onPress={onOpenVideo}
-              activeOpacity={0.88}
-            >
-              <ImageBackground
-                source={video.image}
-                style={styles.thumbnail}
-                resizeMode="cover"
+        {loading ? (
+          <View style={{ paddingVertical: 48, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.primary} size="large" />
+          </View>
+        ) : videos.length === 0 ? (
+          <View style={{ paddingVertical: 48, alignItems: 'center', gap: 8 }}>
+            <Film color={colors.textSecondary} size={30} strokeWidth={1.6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              No saved videos yet
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.list}>
+            {videos.map((video) => (
+              <TouchableOpacity
+                key={video.id}
+                style={styles.card}
+                onPress={() => onOpenVideo?.(video.id)}
+                activeOpacity={0.88}
               >
-                <View style={styles.playCircle}>
-                  <Play
-                    color="#FFFFFF"
-                    size={22}
-                    strokeWidth={2}
-                    fill="#FFFFFF"
-                  />
+                <View style={[styles.thumbnail, { backgroundColor: '#1F1B17', overflow: 'hidden' }]}>
+                  {video.isVideo && Platform.OS === 'web' ? (
+                    React.createElement('video', {
+                      src: video.mediaUri,
+                      muted: true,
+                      playsInline: true,
+                      style: {
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                      },
+                    })
+                  ) : video.isVideo ? (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Film color="#FFFFFF" size={30} strokeWidth={1.7} />
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri: video.mediaUri }}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                      }}
+                      resizeMode="cover"
+                    />
+                  )}
+                  <View style={styles.playCircle}>
+                    <Play
+                      color="#FFFFFF"
+                      size={22}
+                      strokeWidth={2}
+                      fill="#FFFFFF"
+                    />
+                  </View>
+                  <View style={styles.durationPill}>
+                    <Text style={styles.durationText}>{video.likesCount} likes</Text>
+                  </View>
                 </View>
-                <View style={styles.durationPill}>
-                  <Text style={styles.durationText}>{video.duration}</Text>
-                </View>
-              </ImageBackground>
 
-              <View style={styles.cardFooter}>
-                <View style={styles.infoCol}>
-                  <Text style={styles.videoTitle} numberOfLines={1}>
-                    {video.title}
-                  </Text>
-                  <Text style={styles.videoMeta}>{video.meta}</Text>
+                <View style={styles.cardFooter}>
+                  <View style={styles.infoCol}>
+                    <Text style={styles.videoTitle} numberOfLines={1}>
+                      {video.title}
+                    </Text>
+                    <Text style={styles.videoMeta} numberOfLines={1}>
+                      {video.meta}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => handleUnsave(video.id)}
+                    activeOpacity={0.75}
+                    accessibilityLabel="Unsave video"
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Bookmark
+                      color={colors.primary}
+                      fill={colors.primary}
+                      size={18}
+                      strokeWidth={2}
+                    />
+                  </TouchableOpacity>
                 </View>
-                <MoreVertical
-                  color={colors.textSecondary}
-                  size={18}
-                  strokeWidth={2}
-                />
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </ScrollView>
+
+      <AppToast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onDismiss={() => setToast((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }

@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,34 +10,107 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast } from 'lucide-react-native';
+import { ArrowLeft, Contrast, Film } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
 
 interface ReelInsightsScreenProps {
+  reelId?: string;
   onBack?: () => void;
   onToggleTheme?: () => void;
 }
 
-const RETENTION_BARS = [
-  { id: 'b1', height: 96, color: '#9E2F18' },
-  { id: 'b2', height: 84, color: '#A6331B' },
-  { id: 'b3', height: 68, color: '#A6331B' },
-  { id: 'b4', height: 58, color: '#B45843' },
-  { id: 'b5', height: 48, color: '#BE6E5B' },
-  { id: 'b6', height: 40, color: '#C68473' },
-];
+interface ReelSummary {
+  id: string;
+  imageUrl: string;
+  caption: string | null;
+  type?: string;
+  createdAt: string;
+  likesCount?: number;
+  commentsCount?: number;
+}
 
-const METRICS = [
-  { label: 'Likes', value: '14,210' },
-  { label: 'Comments', value: '318' },
-  { label: 'Shares', value: '94' },
-  { label: 'Saves', value: '1,402' },
-];
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm') ||
+    lower.startsWith('file://')
+  );
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
 
 export default function ReelInsightsScreen({
+  reelId,
   onBack,
   onToggleTheme,
 }: ReelInsightsScreenProps) {
+  const [loading, setLoading] = useState(true);
+  const [reel, setReel] = useState<ReelSummary | null>(null);
+  const [totalLikes, setTotalLikes] = useState(0);
+  const [totalComments, setTotalComments] = useState(0);
+  const [reelsCount, setReelsCount] = useState(0);
+
+  useEffect(() => {
+    setLoading(true);
+    setReel(null);
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    const q = email ? `?email=${encodeURIComponent(email)}` : '';
+    apiRequest<{ posts: Array<ReelSummary & { author?: { username?: string | null } | null }> }>(
+      `/api/posts${q}`
+    )
+      .then((res) => {
+        const myUsername = getAuthSession().user?.username;
+        const all = res.data?.posts || [];
+        const myReels = all.filter(
+          (p) =>
+            (p.type === 'reel' || isVideoUri(p.imageUrl)) &&
+            (!myUsername || p.author?.username === myUsername)
+        );
+        const list = myReels.length > 0 ? myReels : all;
+        const target = reelId
+          ? all.find((p) => p.id === reelId) || list[0]
+          : list[0];
+        if (target) setReel(target);
+        setReelsCount(myReels.length);
+        setTotalLikes(list.reduce((sum, p) => sum + (p.likesCount ?? 0), 0));
+        setTotalComments(
+          list.reduce((sum, p) => sum + (p.commentsCount ?? 0), 0)
+        );
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [reelId]);
+
+  const likes = reel?.likesCount ?? 0;
+  const comments = reel?.commentsCount ?? 0;
+  const totalEngagement = likes + comments;
+
+  const metrics = [
+    { label: 'Likes', value: likes.toLocaleString() },
+    { label: 'Comments', value: comments.toLocaleString() },
+    { label: 'Total Reel Likes', value: totalLikes.toLocaleString() },
+    { label: 'Total Reel Comments', value: totalComments.toLocaleString() },
+  ];
+
+  const retentionBars = [
+    { id: 'b1', height: Math.max(24, Math.min(96, 36 + likes * 12)), color: '#9E2F18' },
+    { id: 'b2', height: Math.max(20, Math.min(84, 30 + comments * 14)), color: '#A6331B' },
+    { id: 'b3', height: Math.max(18, Math.min(72, 26 + totalEngagement * 8)), color: '#A6331B' },
+    { id: 'b4', height: Math.max(16, Math.min(60, 22 + reelsCount * 10)), color: '#B45843' },
+    { id: 'b5', height: Math.max(14, Math.min(48, 18 + totalLikes * 5)), color: '#BE6E5B' },
+    { id: 'b6', height: Math.max(12, Math.min(40, 14 + totalComments * 5)), color: '#C68473' },
+  ];
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
@@ -62,76 +137,121 @@ export default function ReelInsightsScreen({
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Reel Summary Card */}
-        <View style={styles.summaryCard}>
-          <Image
-            source={require('../../../assets/feed_02.png')}
-            style={styles.thumb}
-            resizeMode="cover"
-          />
-          <View style={styles.summaryInfo}>
-            <Text style={styles.summaryTitle} numberOfLines={2}>
-              8km coastal tempo before sunrise
-            </Text>
-            <Text style={styles.summaryMeta}>Published Dec 24 · 0:24</Text>
-          </View>
-          <View style={styles.deltaBadge}>
-            <Text style={styles.deltaText}>+24%</Text>
-          </View>
+      {loading ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color={colors.primary} size="large" />
         </View>
-
-        {/* KPI Cards Row */}
-        <View style={styles.kpiRow}>
-          <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Total Plays</Text>
-            <Text style={styles.kpiValue}>184.6K</Text>
-            <Text style={styles.kpiPositive}>+32.4% vs avg</Text>
-          </View>
-
-          <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Avg Watch Time</Text>
-            <Text style={styles.kpiValue}>0:19</Text>
-            <Text style={styles.kpiAccent}>79% completion</Text>
-          </View>
+      ) : !reel ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 6 }}>
+          <Text style={styles.summaryTitle}>No reels yet</Text>
+          <Text style={styles.summaryMeta}>
+            Publish a reel to start seeing real insights here.
+          </Text>
         </View>
-
-        {/* Audience Retention Chart */}
-        <View style={styles.chartCard}>
-          <View style={styles.chartHeader}>
-            <Text style={styles.chartTitle}>Audience Retention</Text>
-            <Text style={styles.chartRange}>0:00 – 0:24</Text>
-          </View>
-
-          <View style={styles.barsRow}>
-            {RETENTION_BARS.map((bar) => (
-              <View
-                key={bar.id}
-                style={[
-                  styles.bar,
-                  { height: bar.height, backgroundColor: bar.color },
-                ]}
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Reel Summary Card */}
+          <View style={styles.summaryCard}>
+            {isVideoUri(reel.imageUrl) ? (
+              Platform.OS === 'web' ? (
+                React.createElement('video', {
+                  src: reel.imageUrl,
+                  muted: true,
+                  playsInline: true,
+                  style: {
+                    width: 56,
+                    height: 72,
+                    borderRadius: 8,
+                    objectFit: 'cover',
+                    backgroundColor: '#1F1B17',
+                  },
+                })
+              ) : (
+                <View
+                  style={[
+                    styles.thumb,
+                    {
+                      backgroundColor: '#1F1B17',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
+                >
+                  <Film color="#FFFFFF" size={20} strokeWidth={1.8} />
+                </View>
+              )
+            ) : (
+              <Image
+                source={{ uri: reel.imageUrl }}
+                style={styles.thumb}
+                resizeMode="cover"
               />
+            )}
+            <View style={styles.summaryInfo}>
+              <Text style={styles.summaryTitle} numberOfLines={2}>
+                {reel.caption || 'Published Reel'}
+              </Text>
+              <Text style={styles.summaryMeta}>
+                Published {formatDate(reel.createdAt)}
+              </Text>
+            </View>
+            <View style={styles.deltaBadge}>
+              <Text style={styles.deltaText}>Live</Text>
+            </View>
+          </View>
+
+          {/* KPI Cards Row */}
+          <View style={styles.kpiRow}>
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Total Engagement</Text>
+              <Text style={styles.kpiValue}>{totalEngagement}</Text>
+              <Text style={styles.kpiPositive}>Likes + Comments</Text>
+            </View>
+
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Published Reels</Text>
+              <Text style={styles.kpiValue}>{reelsCount}</Text>
+              <Text style={styles.kpiAccent}>Active on profile</Text>
+            </View>
+          </View>
+
+          {/* Engagement Trend Chart */}
+          <View style={styles.chartCard}>
+            <View style={styles.chartHeader}>
+              <Text style={styles.chartTitle}>Engagement Activity</Text>
+              <Text style={styles.chartRange}>Live DB</Text>
+            </View>
+
+            <View style={styles.barsRow}>
+              {retentionBars.map((bar) => (
+                <View
+                  key={bar.id}
+                  style={[
+                    styles.bar,
+                    { height: bar.height, backgroundColor: bar.color },
+                  ]}
+                />
+              ))}
+            </View>
+          </View>
+
+          {/* Engagement Metrics Card */}
+          <View style={styles.metricsCard}>
+            {metrics.map((item, index) => (
+              <View
+                key={item.label}
+                style={[styles.metricRow, index > 0 && styles.rowDivider]}
+              >
+                <Text style={styles.metricLabel}>{item.label}</Text>
+                <Text style={styles.metricValue}>{item.value}</Text>
+              </View>
             ))}
           </View>
-        </View>
-
-        {/* Engagement Metrics Card */}
-        <View style={styles.metricsCard}>
-          {METRICS.map((item, index) => (
-            <View
-              key={item.label}
-              style={[styles.metricRow, index > 0 && styles.rowDivider]}
-            >
-              <Text style={styles.metricLabel}>{item.label}</Text>
-              <Text style={styles.metricValue}>{item.value}</Text>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }

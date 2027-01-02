@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  PanResponder,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,50 +11,117 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Contrast, Search, X } from 'lucide-react-native';
+import { ArrowLeft, Contrast, Search, User, X } from 'lucide-react-native';
 import { colors, radius, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import { getAuthSession } from '../../services/authSession';
+
+export interface TaggedUser {
+  id: string;
+  fullName: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
 
 interface TagPeopleScreenProps {
+  imageUri?: string;
+  initialTaggedIds?: string[];
   onBack?: () => void;
-  onSave?: () => void;
+  onSave?: (taggedUsers: TaggedUser[]) => void;
   onToggleTheme?: () => void;
 }
 
-const COLLABORATORS = [
-  {
-    id: '1',
-    name: 'Sophia Wilson',
-    handle: '@sophia.studio',
-    avatar: require('../../../assets/user_04.jpg'),
-    top: '34%' as const,
-    left: '26%' as const,
-  },
-  {
-    id: '2',
-    name: 'Olivia Martin',
-    handle: '@olivia.m',
-    avatar: require('../../../assets/user_02.jpg'),
-    top: '20%' as const,
-    left: '50%' as const,
-  },
-  {
-    id: '3',
-    name: 'Daniel Smith',
-    handle: '@daniel.roast',
-    avatar: require('../../../assets/user_03.jpg'),
-    top: '60%' as const,
-    left: '40%' as const,
-  },
+const PIN_POSITIONS = [
+  { top: '30%' as const, left: '22%' as const },
+  { top: '20%' as const, left: '52%' as const },
+  { top: '58%' as const, left: '36%' as const },
+  { top: '44%' as const, left: '16%' as const },
+  { top: '68%' as const, left: '56%' as const },
 ];
 
 export default function TagPeopleScreen({
+  imageUri,
+  initialTaggedIds = [],
   onBack,
   onSave,
   onToggleTheme,
 }: TagPeopleScreenProps) {
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [taggedIds, setTaggedIds] = useState<string[]>(['1', '3']);
+  const [users, setUsers] = useState<TaggedUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [taggedIds, setTaggedIds] = useState<string[]>(initialTaggedIds);
+  const [pinCoords, setPinCoords] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const frameSize = useRef({ width: 320, height: 280 });
+  const dragStartRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    pointerX: number;
+    pointerY: number;
+  } | null>(null);
+
+  const getPinPosition = (id: string, idx: number) => {
+    if (pinCoords[id]) return pinCoords[id];
+    const defaults = [
+      { x: 22, y: 30 },
+      { x: 52, y: 20 },
+      { x: 36, y: 58 },
+      { x: 16, y: 44 },
+      { x: 56, y: 68 },
+    ];
+    return defaults[idx % defaults.length];
+  };
+
+  useEffect(() => {
+    if (!draggingId) return;
+    if (typeof window === 'undefined') return;
+
+    const handleMove = (e: PointerEvent | MouseEvent) => {
+      const ds = dragStartRef.current;
+      if (!ds) return;
+      const dx = e.clientX - ds.pointerX;
+      const dy = e.clientY - ds.pointerY;
+      const w = frameSize.current.width || 320;
+      const h = frameSize.current.height || 280;
+      const nextX = Math.max(2, Math.min(72, ds.startX + (dx / w) * 100));
+      const nextY = Math.max(2, Math.min(86, ds.startY + (dy / h) * 100));
+      setPinCoords((prev) => ({
+        ...prev,
+        [ds.id]: { x: nextX, y: nextY },
+      }));
+    };
+
+    const handleUp = () => {
+      dragStartRef.current = null;
+      setDraggingId(null);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('mouseup', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('mouseup', handleUp);
+    };
+  }, [draggingId]);
+
+  useEffect(() => {
+    const email = getAuthSession().email || getAuthSession().user?.email || '';
+    const q = email ? `?email=${encodeURIComponent(email)}` : '';
+    apiRequest<{ creators: TaggedUser[] }>(`/api/auth/suggested-creators${q}`)
+      .then((res) => {
+        setUsers(res.data?.creators || []);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
 
   const toggleTag = (id: string) => {
     setTaggedIds((prev) =>
@@ -60,11 +129,16 @@ export default function TagPeopleScreen({
     );
   };
 
-  const filtered = COLLABORATORS.filter(
-    (c) =>
-      c.name.toLowerCase().includes(query.toLowerCase()) ||
-      c.handle.toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered = users.filter((u) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.fullName.toLowerCase().includes(q) ||
+      (u.username || '').toLowerCase().includes(q)
+    );
+  });
+
+  const taggedUsers = users.filter((u) => taggedIds.includes(u.id));
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -94,7 +168,7 @@ export default function TagPeopleScreen({
 
           <TouchableOpacity
             style={styles.savePill}
-            onPress={onSave ?? onBack}
+            onPress={() => (onSave ? onSave(taggedUsers) : onBack?.())}
             activeOpacity={0.85}
           >
             <Text style={styles.saveText}>Save</Text>
@@ -106,30 +180,98 @@ export default function TagPeopleScreen({
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!draggingId}
       >
-        {/* Photo with Floating Tags */}
-        <View style={styles.imageWrapper}>
-          <Image
-            source={require('../../../assets/feed_01.png')}
-            style={styles.photo}
-            resizeMode="cover"
-          />
-
-          {COLLABORATORS.filter((c) => taggedIds.includes(c.id)).map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={[styles.tagPin, { top: item.top, left: item.left }]}
-              onPress={() => toggleTag(item.id)}
-              activeOpacity={0.85}
+        {/* Photo with Floating Draggable Tags */}
+        <View
+          style={styles.imageWrapper}
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            if (width > 0 && height > 0) {
+              frameSize.current = { width, height };
+            }
+          }}
+        >
+          {imageUri ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={styles.photo}
+              resizeMode="cover"
+            />
+          ) : (
+            <View
+              style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
             >
-              <Text style={styles.tagPinText}>{item.handle}</Text>
-              <X color={colors.buttonText} size={12} strokeWidth={2.5} />
-            </TouchableOpacity>
-          ))}
+              <User color={colors.textSecondary} size={32} strokeWidth={1.6} />
+              <Text style={styles.hintText}>No photo selected</Text>
+            </View>
+          )}
+
+          {taggedUsers.map((item, idx) => {
+            const pos = getPinPosition(item.id, idx);
+            return (
+              <View
+                key={item.id}
+                onStartShouldSetResponder={() => true}
+                onResponderGrant={(e) => {
+                  dragStartRef.current = {
+                    id: item.id,
+                    startX: pos.x,
+                    startY: pos.y,
+                    pointerX: e.nativeEvent.pageX,
+                    pointerY: e.nativeEvent.pageY,
+                  };
+                  setDraggingId(item.id);
+                }}
+                onResponderMove={(e) => {
+                  const ds = dragStartRef.current;
+                  if (!ds || ds.id !== item.id) return;
+                  const dx = e.nativeEvent.pageX - ds.pointerX;
+                  const dy = e.nativeEvent.pageY - ds.pointerY;
+                  const w = frameSize.current.width || 320;
+                  const h = frameSize.current.height || 280;
+                  const nextX = Math.max(2, Math.min(72, ds.startX + (dx / w) * 100));
+                  const nextY = Math.max(2, Math.min(86, ds.startY + (dy / h) * 100));
+                  setPinCoords((prev) => ({
+                    ...prev,
+                    [item.id]: { x: nextX, y: nextY },
+                  }));
+                }}
+                onResponderRelease={() => {
+                  dragStartRef.current = null;
+                  setDraggingId(null);
+                }}
+                style={[
+                  styles.tagPin,
+                  {
+                    top: `${pos.y}%`,
+                    left: `${pos.x}%`,
+                    cursor: draggingId === item.id ? 'grabbing' : 'grab',
+                    userSelect: 'none',
+                  } as object,
+                ]}
+              >
+                <Text style={styles.tagPinText}>
+                  @{item.username || item.fullName.split(' ')[0]}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => toggleTag(item.id)}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <X color={colors.buttonText} size={12} strokeWidth={2.5} />
+                </TouchableOpacity>
+              </View>
+            );
+          })}
         </View>
 
         <Text style={styles.hintText}>
-          Tap anywhere on the photo to tag someone, or search below.
+          Drag tags anywhere on the photo to reposition them.
         </Text>
 
         {/* Search Input */}
@@ -151,55 +293,86 @@ export default function TagPeopleScreen({
           />
         </View>
 
-        {/* Frequent Collaborators */}
+        {/* Users List */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>FREQUENT COLLABORATORS</Text>
+          <Text style={styles.sectionLabel}>PEOPLE ON KANSO</Text>
 
-          <View style={styles.card}>
-            {filtered.map((person, index) => {
-              const isTagged = taggedIds.includes(person.id);
-              return (
-                <View
-                  key={person.id}
-                  style={[styles.row, index > 0 && styles.rowDivider]}
-                >
-                  <View style={styles.userLeft}>
-                    <Image
-                      source={person.avatar}
-                      style={styles.avatar}
-                      resizeMode="cover"
-                    />
-                    <View>
-                      <Text style={styles.userName}>{person.name}</Text>
-                      <Text style={styles.userHandle}>{person.handle}</Text>
-                    </View>
-                  </View>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.actionPill,
-                      isTagged
-                        ? styles.actionPillTagged
-                        : styles.actionPillAdd,
-                    ]}
-                    onPress={() => toggleTag(person.id)}
-                    activeOpacity={0.8}
+          {loading ? (
+            <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+              <ActivityIndicator color={colors.primary} size="large" />
+            </View>
+          ) : filtered.length === 0 ? (
+            <Text style={[styles.hintText, { textAlign: 'center', paddingVertical: 16 }]}>
+              No matching users found.
+            </Text>
+          ) : (
+            <View style={styles.card}>
+              {filtered.map((person, index) => {
+                const isTagged = taggedIds.includes(person.id);
+                const avatarUri =
+                  person.avatarUrl && !person.avatarUrl.startsWith('blob:')
+                    ? person.avatarUrl
+                    : null;
+                return (
+                  <View
+                    key={person.id}
+                    style={[styles.row, index > 0 && styles.rowDivider]}
                   >
-                    <Text
+                    <View style={styles.userLeft}>
+                      {avatarUri ? (
+                        <Image
+                          source={{ uri: avatarUri }}
+                          style={styles.avatar}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.avatar,
+                            { alignItems: 'center', justifyContent: 'center' },
+                          ]}
+                        >
+                          <User
+                            color={colors.textSecondary}
+                            size={20}
+                            strokeWidth={1.8}
+                          />
+                        </View>
+                      )}
+                      <View>
+                        <Text style={styles.userName}>{person.fullName}</Text>
+                        <Text style={styles.userHandle}>
+                          @{person.username || 'user'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
                       style={[
-                        styles.actionText,
+                        styles.actionPill,
                         isTagged
-                          ? styles.actionTextTagged
-                          : styles.actionTextAdd,
+                          ? styles.actionPillTagged
+                          : styles.actionPillAdd,
                       ]}
+                      onPress={() => toggleTag(person.id)}
+                      activeOpacity={0.8}
                     >
-                      {isTagged ? 'Tagged' : 'Add'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-          </View>
+                      <Text
+                        style={[
+                          styles.actionText,
+                          isTagged
+                            ? styles.actionTextTagged
+                            : styles.actionTextAdd,
+                        ]}
+                      >
+                        {isTagged ? 'Tagged' : 'Add'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

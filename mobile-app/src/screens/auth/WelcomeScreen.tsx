@@ -1,8 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Moon, Feather } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+
+interface AppConfig {
+  brandName: string;
+  headline: string;
+  subtitle: string;
+  primaryCta: string;
+  secondaryCta: string;
+}
 
 interface WelcomeScreenProps {
   onCreateAccount?: () => void;
@@ -17,6 +26,16 @@ export default function WelcomeScreen({
   onContinueGuest,
   onToggleTheme,
 }: WelcomeScreenProps) {
+  const [config, setConfig] = useState<AppConfig | null>(null);
+
+  useEffect(() => {
+    apiRequest<AppConfig>('/api/auth/app-config')
+      .then((res) => {
+        if (res.data) setConfig(res.data);
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -25,7 +44,7 @@ export default function WelcomeScreen({
           <View style={styles.logoBox}>
             <Feather color={colors.buttonText} size={18} />
           </View>
-          <Text style={styles.brandName}>Kanso</Text>
+          <Text style={styles.brandName}>{config?.brandName || 'Kanso'}</Text>
         </View>
         <TouchableOpacity
           style={styles.themeButton}
@@ -58,10 +77,11 @@ export default function WelcomeScreen({
 
         <View style={styles.textGroup}>
           <Text style={styles.heading}>
-            Share moments that{'\n'}stay with people.
+            {config?.headline || 'Share moments that\nstay with people.'}
           </Text>
           <Text style={styles.subtitle}>
-            A quieter social space for photography, short reels, real-time stories, and thoughtful communities.
+            {config?.subtitle ||
+              'A quieter social space for photography, short reels, real-time stories, and thoughtful communities.'}
           </Text>
         </View>
       </View>
@@ -69,15 +89,15 @@ export default function WelcomeScreen({
       {/* Footer Actions */}
       <View style={styles.footer}>
         <TouchableOpacity style={styles.primaryButton} onPress={onCreateAccount}>
-          <Text style={styles.primaryButtonText}>Create an account</Text>
+          <Text style={styles.primaryButtonText}>
+            {config?.primaryCta || 'Create an account'}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.secondaryButton} onPress={onSignIn}>
-          <Text style={styles.secondaryButtonText}>Sign in</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.guestButton} onPress={onContinueGuest}>
-          <Text style={styles.guestButtonText}>Continue as guest</Text>
+          <Text style={styles.secondaryButtonText}>
+            {config?.secondaryCta || 'Sign in'}
+          </Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

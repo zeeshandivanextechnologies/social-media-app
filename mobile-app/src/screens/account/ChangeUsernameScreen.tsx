@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,14 +15,12 @@ import {
   CheckCircle2,
   Contrast,
   Info,
+  XCircle,
 } from 'lucide-react-native';
 import { colors, shadows } from '../../theme';
-
-const SUGGESTED_HANDLES = [
-  'alexmorgan.studio',
-  'morgan_alex',
-  'alexm.photo',
-];
+import { apiRequest } from '../../services/api';
+import { getAuthSession, setAuthSession } from '../../services/authSession';
+import AppToast from '../../components/AppToast';
 
 interface ChangeUsernameScreenProps {
   onBack?: () => void;
@@ -32,13 +31,87 @@ export default function ChangeUsernameScreen({
   onBack,
   onSave,
 }: ChangeUsernameScreenProps) {
-  const [username, setUsername] = useState('alex.kanso');
+  const session = getAuthSession();
+  const email = session.email || session.user?.email || '';
+  const currentUsername = session.user?.username || '';
 
-  const trimmed = username.trim().replace(/^@/, '');
-  const isAvailable = trimmed.length >= 3 && trimmed !== 'alex.morgan';
+  const [username, setUsername] = useState('');
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [availability, setAvailability] = useState<
+    'idle' | 'checking' | 'available' | 'taken'
+  >('idle');
+  const [saving, setSaving] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  const trimmed = username.trim().replace(/^@/, '').toLowerCase();
+
+  useEffect(() => {
+    if (!email) return;
+    apiRequest<{ suggestions: string[] }>(
+      `/api/auth/username-suggestions?email=${encodeURIComponent(email.trim().toLowerCase())}`
+    )
+      .then((res) => {
+        if (res.data?.suggestions) setSuggestions(res.data.suggestions);
+      })
+      .catch(() => {});
+  }, [email]);
+
+  useEffect(() => {
+    if (trimmed.length < 3 || trimmed === currentUsername) {
+      setAvailability('idle');
+      return;
+    }
+
+    setAvailability('checking');
+    const timer = setTimeout(() => {
+      apiRequest<{ available: boolean }>(
+        `/api/auth/check-username?username=${encodeURIComponent(trimmed)}`
+      )
+        .then((res) => {
+          setAvailability(res.data?.available ? 'available' : 'taken');
+        })
+        .catch(() => setAvailability('idle'));
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [trimmed, currentUsername]);
+
+  const isAvailable = availability === 'available';
+  const isTaken = availability === 'taken';
+
+  const handleSave = async () => {
+    if (!isAvailable || !email) return;
+    setSaving(true);
+    try {
+      await apiRequest('/api/auth/claim-username', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          username: trimmed,
+        }),
+      });
+      if (session.user) {
+        setAuthSession({
+          user: { ...session.user, username: trimmed },
+        });
+      }
+      onSave?.(trimmed);
+    } catch (err) {
+      setToastMsg(
+        err instanceof Error ? err.message : 'Could not update username.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <AppToast
+        visible={Boolean(toastMsg)}
+        message={toastMsg}
+        onDismiss={() => setToastMsg('')}
+      />
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -71,7 +144,9 @@ export default function ChangeUsernameScreen({
         <View style={styles.currentCard}>
           <View>
             <Text style={styles.currentLabel}>CURRENT USERNAME</Text>
-            <Text style={styles.currentHandle}>@alex.morgan</Text>
+            <Text style={styles.currentHandle}>
+              {currentUsername ? `@${currentUsername}` : 'Not set'}
+            </Text>
           </View>
           <View style={styles.activePill}>
             <Text style={styles.activeText}>Active</Text>
@@ -84,20 +159,29 @@ export default function ChangeUsernameScreen({
           style={[
             styles.inputBox,
             isAvailable && styles.inputBoxAvailable,
+            isTaken && { borderColor: colors.error, borderWidth: 1.5 },
           ]}
         >
           <Text style={styles.atPrefix}>@</Text>
           <TextInput
             style={styles.input}
             value={username}
-            onChangeText={setUsername}
+            onChangeText={(val) =>
+              setUsername(val.replace(/\s+/g, '').toLowerCase())
+            }
             placeholder="new.username"
             placeholderTextColor="#8F7872"
             autoCapitalize="none"
             autoCorrect={false}
           />
+          {availability === 'checking' && (
+            <ActivityIndicator color={colors.textSecondary} size="small" />
+          )}
           {isAvailable && (
             <CheckCircle2 color="#1E7F34" size={20} strokeWidth={2.2} />
+          )}
+          {isTaken && (
+            <XCircle color={colors.error} size={20} strokeWidth={2.2} />
           )}
         </View>
 
@@ -107,11 +191,18 @@ export default function ChangeUsernameScreen({
             <Text style={styles.availText}>{trimmed} is available</Text>
           </View>
         )}
+        {isTaken && (
+          <Text style={{ fontSize: 12, color: colors.error, marginTop: 6 }}>
+            @{trimmed} is already taken.
+          </Text>
+        )}
 
         {/* Suggested Handles */}
+        {suggestions.length > 0 && (
+        <>
         <Text style={styles.sectionLabel}>SUGGESTED HANDLES</Text>
         <View style={styles.chipsWrap}>
-          {SUGGESTED_HANDLES.map((handle) => (
+          {suggestions.map((handle) => (
             <TouchableOpacity
               key={handle}
               style={styles.chip}
@@ -122,6 +213,8 @@ export default function ChangeUsernameScreen({
             </TouchableOpacity>
           ))}
         </View>
+        </>
+        )}
 
         {/* 14-Day Cooldown Policy */}
         <View style={styles.policyCard}>
@@ -134,8 +227,9 @@ export default function ChangeUsernameScreen({
           <View style={styles.policyBody}>
             <Text style={styles.policyTitle}>14-Day Cooldown Policy</Text>
             <Text style={styles.policyText}>
-              Once changed, your previous handle @alex.morgan will be held for
-              14 days before anyone else can claim it. Profile links will update
+              Once changed, your previous handle{' '}
+              {currentUsername ? `@${currentUsername}` : ''} will be held for 14
+              days before anyone else can claim it. Profile links will update
               automatically.
             </Text>
           </View>
@@ -147,13 +241,17 @@ export default function ChangeUsernameScreen({
         <TouchableOpacity
           style={[
             styles.saveBtn,
-            !isAvailable && styles.saveBtnDisabled,
+            (!isAvailable || saving) && styles.saveBtnDisabled,
           ]}
-          onPress={() => onSave?.(trimmed)}
-          disabled={!isAvailable}
+          onPress={handleSave}
+          disabled={!isAvailable || saving}
           activeOpacity={0.85}
         >
-          <Text style={styles.saveBtnText}>Save Username</Text>
+          {saving ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.saveBtnText}>Save Username</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Image,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -8,16 +9,20 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
   AudioLines,
+  Film,
   Gauge,
   Pause,
   Play,
   Plus,
   Scissors,
+  Sparkles,
   Subtitles,
+  Trash2,
   Type,
   Volume2,
   VolumeX,
@@ -25,38 +30,184 @@ import {
 import { colors, radius, spacing, typography } from '../../theme';
 
 interface ReelTimelineEditorScreenProps {
+  initialMediaUri?: string;
+  initialDuration?: number;
+  remixOriginalUri?: string | null;
+  remixLayout?: 'side' | 'stack' | 'pip' | 'after';
+  selectedAudio?: {
+    trackName: string;
+    artistName: string;
+    previewUrl?: string;
+  } | null;
   onBack?: () => void;
   onNext?: () => void;
 }
 
 interface ClipItem {
   id: string;
-  source: any;
+  uri: string;
+  isVideo?: boolean;
   duration: number;
 }
 
-const INITIAL_CLIPS: ClipItem[] = [
-  { id: '1', source: require('../../../assets/onboarding_01.png'), duration: 8 },
-  { id: '2', source: require('../../../assets/onboarding_02.png'), duration: 8 },
-  { id: '3', source: require('../../../assets/feed_01.png'), duration: 8 },
-];
-
 const SPEEDS = [1, 1.5, 2, 0.5] as const;
 
+const REEL_FILTERS = [
+  { id: 'normal', label: 'Normal', overlay: null },
+  { id: 'warm', label: 'Warm', overlay: 'rgba(166, 51, 27, 0.16)' },
+  { id: 'teal', label: 'Teal', overlay: 'rgba(0, 106, 97, 0.18)' },
+  { id: 'noir', label: 'Noir', overlay: 'rgba(15, 15, 15, 0.42)' },
+  { id: 'soft', label: 'Soft', overlay: 'rgba(255, 240, 232, 0.18)' },
+] as const;
+
+function isVideoUri(uri: string): boolean {
+  const lower = uri.toLowerCase();
+  return (
+    lower.startsWith('data:video/') ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.webm')
+  );
+}
+
+function ClipVideoPreview({
+  uri,
+  isPlaying,
+  isMuted,
+}: {
+  uri: string;
+  isPlaying: boolean;
+  isMuted: boolean;
+}) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+    p.muted = isMuted;
+    if (isPlaying) p.play();
+  });
+
+  useEffect(() => {
+    player.muted = isMuted;
+  }, [isMuted, player]);
+
+  useEffect(() => {
+    if (isPlaying) {
+      player.play();
+    } else {
+      player.pause();
+    }
+  }, [isPlaying, player]);
+
+  return (
+    <VideoView
+      style={styles.previewImage}
+      player={player}
+      contentFit="cover"
+      nativeControls={false}
+      surfaceType="textureView"
+    />
+  );
+}
+
+function EditorAudioPlayer({
+  uri,
+  isPlaying,
+  isMuted,
+}: {
+  uri: string;
+  isPlaying: boolean;
+  isMuted: boolean;
+}) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+    p.muted = isMuted;
+    if (isPlaying) p.play();
+  });
+
+  useEffect(() => {
+    player.muted = isMuted;
+  }, [isMuted, player]);
+
+  useEffect(() => {
+    if (isPlaying && !isMuted) {
+      player.play();
+    } else {
+      player.pause();
+    }
+  }, [isPlaying, isMuted, player]);
+
+  return (
+    <VideoView
+      style={{ width: 1, height: 1, position: 'absolute', opacity: 0 }}
+      player={player}
+      nativeControls={false}
+    />
+  );
+}
+
 export default function ReelTimelineEditorScreen({
+  initialMediaUri,
+  initialDuration,
+  remixOriginalUri,
+  remixLayout = 'side',
+  selectedAudio,
   onBack,
   onNext,
 }: ReelTimelineEditorScreenProps) {
-  const [clips, setClips] = useState<ClipItem[]>(INITIAL_CLIPS);
+  const defaultDuration =
+    initialDuration && initialDuration > 0 ? Math.round(initialDuration) : 1;
+  const [clips, setClips] = useState<ClipItem[]>(
+    initialMediaUri
+      ? [
+        {
+          id: `${Date.now()}`,
+          uri: initialMediaUri,
+          isVideo:
+            isVideoUri(initialMediaUri) ||
+            initialMediaUri.startsWith('file://'),
+          duration: defaultDuration,
+        },
+      ]
+      : []
+  );
+
+  useEffect(() => {
+    if (!initialMediaUri) return;
+    setClips((prev) => {
+      if (prev.length > 0 && prev[0].uri === initialMediaUri) return prev;
+      return [
+        {
+          id: `${Date.now()}`,
+          uri: initialMediaUri,
+          isVideo:
+            isVideoUri(initialMediaUri) ||
+            initialMediaUri.startsWith('file://'),
+          duration: defaultDuration,
+        },
+      ];
+    });
+    setSelectedClip(0);
+  }, [initialMediaUri]);
   const [selectedClip, setSelectedClip] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(Boolean(initialMediaUri));
   const [currentTime, setCurrentTime] = useState(0);
   const [speedIndex, setSpeedIndex] = useState(0);
   const [showCaptions, setShowCaptions] = useState(false);
   const [showTextOverlay, setShowTextOverlay] = useState(false);
-  const [overlayText, setOverlayText] = useState('Morning in Kyoto');
+  const [overlayText, setOverlayText] = useState('');
   const [editingText, setEditingText] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [filterIndex, setFilterIndex] = useState(0);
+
+  const handleDeleteClip = () => {
+    if (clips.length === 0) return;
+    setClips((prev) => {
+      const next = prev.filter((_, i) => i !== selectedClip);
+      setSelectedClip((curr) =>
+        next.length === 0 ? 0 : Math.min(curr, next.length - 1)
+      );
+      return next;
+    });
+  };
 
   const totalDuration = clips.reduce((acc, c) => acc + c.duration, 0);
   const speed = SPEEDS[speedIndex];
@@ -102,12 +253,33 @@ export default function ReelTimelineEditorScreen({
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
-        quality: 0.9,
+        quality: 0.8,
+        base64: true,
       });
       if (!result.canceled && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const isVideo = asset.type === 'video';
+        let uri = asset.uri;
+        if (!isVideo && asset.base64) {
+          uri = `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`;
+        } else if (isVideo && Platform.OS === 'web' && asset.uri.startsWith('blob:')) {
+          try {
+            const resp = await fetch(asset.uri);
+            const blob = await resp.blob();
+            uri = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(String(reader.result || asset.uri));
+              reader.onerror = () => reject(new Error('Read failed'));
+              reader.readAsDataURL(blob);
+            });
+          } catch {
+            uri = asset.uri;
+          }
+        }
         const newClip: ClipItem = {
           id: `${Date.now()}`,
-          source: { uri: result.assets[0].uri },
+          uri,
+          isVideo,
           duration: 6,
         };
         setClips((prev) => [...prev, newClip]);
@@ -166,39 +338,204 @@ export default function ReelTimelineEditorScreen({
 
       {/* Center Video Preview */}
       <View style={styles.previewArea}>
-        <View style={styles.previewCard}>
-          <Image
-            source={clips[selectedClip]?.source}
-            style={styles.previewImage}
-            resizeMode="cover"
-          />
-
-          {showTextOverlay && (
-            <View style={styles.textBadge}>
-              <Text style={styles.textBadgeLabel}>{overlayText}</Text>
+        <TouchableOpacity
+          activeOpacity={clips.length > 0 || remixOriginalUri ? 1 : 0.85}
+          onPress={() => clips.length === 0 && !remixOriginalUri && handleAddClip()}
+          style={styles.previewCard}
+        >
+          {remixOriginalUri && remixLayout !== 'after' ? (
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                flexDirection: remixLayout === 'stack' ? 'column' : 'row',
+                borderRadius: 16,
+                overflow: 'hidden',
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
+                {!isVideoUri(remixOriginalUri) && !remixOriginalUri.startsWith('file://') ? (
+                  <Image
+                    source={{ uri: remixOriginalUri }}
+                    style={styles.previewImage}
+                    resizeMode="cover"
+                  />
+                ) : Platform.OS === 'web' ? (
+                  React.createElement('video', {
+                    src: remixOriginalUri,
+                    autoPlay: isPlaying,
+                    loop: true,
+                    playsInline: true,
+                    muted: isMuted,
+                    style: {
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      backgroundColor: '#2A231F',
+                    },
+                  })
+                ) : (
+                  <ClipVideoPreview
+                    uri={remixOriginalUri}
+                    isPlaying={isPlaying}
+                    isMuted={isMuted}
+                  />
+                )}
+              </View>
+              {remixLayout !== 'pip' ? (
+                <View
+                  style={{
+                    width: remixLayout === 'stack' ? '100%' : 2,
+                    height: remixLayout === 'stack' ? 2 : '100%',
+                    backgroundColor: '#161210',
+                  }}
+                />
+              ) : null}
+              <View
+                style={
+                  remixLayout === 'pip'
+                    ? {
+                      position: 'absolute',
+                      bottom: 12,
+                      right: 12,
+                      width: 96,
+                      height: 136,
+                      borderRadius: 10,
+                      overflow: 'hidden',
+                      borderWidth: 2,
+                      borderColor: '#FFFFFF',
+                      backgroundColor: '#1F1B17',
+                    }
+                    : { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', backgroundColor: '#1F1B17' }
+                }
+              >
+                {clips[selectedClip] ? (
+                  !clips[selectedClip].isVideo ? (
+                    <Image
+                      source={{ uri: clips[selectedClip].uri }}
+                      style={styles.previewImage}
+                      resizeMode="cover"
+                    />
+                  ) : Platform.OS === 'web' ? (
+                    React.createElement('video', {
+                      src: clips[selectedClip].uri,
+                      autoPlay: isPlaying,
+                      loop: true,
+                      playsInline: true,
+                      muted: isMuted,
+                      style: {
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        backgroundColor: '#2A231F',
+                      },
+                    })
+                  ) : (
+                    <ClipVideoPreview
+                      uri={clips[selectedClip].uri}
+                      isPlaying={isPlaying}
+                      isMuted={isMuted}
+                    />
+                  )
+                ) : (
+                  <View
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 12,
+                    }}
+                  >
+                    <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 11, textAlign: 'center' }}>
+                      Your remix clip
+                    </Text>
+                  </View>
+                )}
+              </View>
             </View>
-          )}
+          ) : clips[selectedClip] ? (
+            <>
+              {clips[selectedClip].isVideo && Platform.OS === 'web' ? (
+                React.createElement('video', {
+                  src: clips[selectedClip].uri,
+                  autoPlay: isPlaying,
+                  loop: true,
+                  playsInline: true,
+                  muted: isMuted,
+                  style: {
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    backgroundColor: '#2A231F',
+                  },
+                })
+              ) : clips[selectedClip].isVideo ? (
+                <ClipVideoPreview
+                  uri={clips[selectedClip].uri}
+                  isPlaying={isPlaying}
+                  isMuted={isMuted}
+                />
+              ) : (
+                <Image
+                  source={{ uri: clips[selectedClip].uri }}
+                  style={styles.previewImage}
+                  resizeMode="cover"
+                />
+              )}
 
-          {showCaptions && (
-            <View style={styles.captionBadge}>
-              <Text style={styles.captionBadgeText}>
-                &ldquo;Quiet morning walk through Higashiyama&rdquo;
+              {REEL_FILTERS[filterIndex].overlay ? (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: REEL_FILTERS[filterIndex].overlay as string,
+                  }}
+                />
+              ) : null}
+
+              {showTextOverlay && overlayText ? (
+                <View style={styles.textBadge}>
+                  <Text style={styles.textBadgeLabel}>{overlayText}</Text>
+                </View>
+              ) : null}
+
+              {showCaptions && overlayText ? (
+                <View style={styles.captionBadge}>
+                  <Text style={styles.captionBadgeText}>{overlayText}</Text>
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.playButton}
+                onPress={() => setIsPlaying((prev) => !prev)}
+                activeOpacity={0.85}
+              >
+                {isPlaying ? (
+                  <Pause color="#FFFFFF" size={24} />
+                ) : (
+                  <Play color="#FFFFFF" fill="#FFFFFF" size={24} />
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <View style={{ alignItems: 'center', gap: 8, padding: 20 }}>
+              <Plus color="rgba(255,255,255,0.7)" size={34} strokeWidth={1.8} />
+              <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
+                Add a clip to edit
+              </Text>
+              <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, textAlign: 'center' }}>
+                Tap here or use + below to select photo or video
               </Text>
             </View>
           )}
-
-          <TouchableOpacity
-            style={styles.playButton}
-            onPress={() => setIsPlaying((prev) => !prev)}
-            activeOpacity={0.85}
-          >
-            {isPlaying ? (
-              <Pause color="#FFFFFF" size={24} />
-            ) : (
-              <Play color="#FFFFFF" fill="#FFFFFF" size={24} />
-            )}
-          </TouchableOpacity>
-        </View>
+        </TouchableOpacity>
       </View>
 
       {/* Bottom Timeline & Controls */}
@@ -214,11 +551,33 @@ export default function ReelTimelineEditorScreen({
                 onPress={() => setSelectedClip(index)}
                 activeOpacity={0.85}
               >
-                <Image
-                  source={clip.source}
-                  style={styles.clipImage}
-                  resizeMode="cover"
-                />
+                {clip.isVideo ? (
+                  Platform.OS === 'web' ? (
+                    React.createElement('video', {
+                      src: clip.uri,
+                      muted: true,
+                      playsInline: true,
+                      style: {
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        backgroundColor: '#352D28',
+                      },
+                    })
+                  ) : (
+                    <ClipVideoPreview
+                      uri={clip.uri}
+                      isPlaying={false}
+                      isMuted={true}
+                    />
+                  )
+                ) : (
+                  <Image
+                    source={{ uri: clip.uri }}
+                    style={styles.clipImage}
+                    resizeMode="cover"
+                  />
+                )}
                 <Text style={styles.clipDurationBadge}>{clip.duration}s</Text>
               </TouchableOpacity>
             );
@@ -232,6 +591,25 @@ export default function ReelTimelineEditorScreen({
             <Plus color="#FFFFFF" size={20} strokeWidth={2} />
           </TouchableOpacity>
         </View>
+
+        {/* Background Selected Audio Player */}
+        {selectedAudio?.previewUrl ? (
+          Platform.OS === 'web' ? (
+            React.createElement('audio', {
+              src: selectedAudio.previewUrl,
+              autoPlay: isPlaying && !isMuted,
+              loop: true,
+              muted: isMuted,
+              style: { display: 'none' },
+            })
+          ) : (
+            <EditorAudioPlayer
+              uri={selectedAudio.previewUrl}
+              isPlaying={isPlaying}
+              isMuted={isMuted}
+            />
+          )
+        ) : null}
 
         {/* Audio Track Pill */}
         <TouchableOpacity
@@ -247,8 +625,13 @@ export default function ReelTimelineEditorScreen({
             />
             <Text
               style={[styles.audioTitle, isMuted && styles.audioTitleMuted]}
+              numberOfLines={1}
             >
-              {isMuted ? 'Audio Muted' : 'Dawn Loop · Original Audio'}
+              {isMuted
+                ? 'Audio Muted'
+                : selectedAudio
+                  ? `${selectedAudio.trackName} · ${selectedAudio.artistName}`
+                  : 'Original Audio'}
             </Text>
           </View>
           <Text
@@ -291,7 +674,13 @@ export default function ReelTimelineEditorScreen({
 
           <TouchableOpacity
             style={[styles.toolCard, showCaptions && styles.toolCardActive]}
-            onPress={() => setShowCaptions((prev) => !prev)}
+            onPress={() => {
+              const next = !showCaptions;
+              setShowCaptions(next);
+              if (next && !overlayText.trim()) {
+                setEditingText(true);
+              }
+            }}
             activeOpacity={0.8}
           >
             <Subtitles
@@ -338,6 +727,28 @@ export default function ReelTimelineEditorScreen({
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.toolCard, filterIndex > 0 && styles.toolCardActive]}
+            onPress={() =>
+              setFilterIndex((prev) => (prev + 1) % REEL_FILTERS.length)
+            }
+            activeOpacity={0.8}
+          >
+            <Sparkles
+              color={filterIndex > 0 ? '#F7C6B9' : '#FFFFFF'}
+              size={18}
+              strokeWidth={1.75}
+            />
+            <Text
+              style={[
+                styles.toolLabel,
+                filterIndex > 0 && styles.toolLabelActive,
+              ]}
+            >
+              {REEL_FILTERS[filterIndex].label}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[styles.toolCard, isMuted && styles.toolCardActive]}
             onPress={() => setIsMuted((prev) => !prev)}
             activeOpacity={0.8}
@@ -351,6 +762,19 @@ export default function ReelTimelineEditorScreen({
               {isMuted ? 'Muted' : 'Volume'}
             </Text>
           </TouchableOpacity>
+
+          {clips.length > 0 ? (
+            <TouchableOpacity
+              style={styles.toolCard}
+              onPress={handleDeleteClip}
+              activeOpacity={0.8}
+            >
+              <Trash2 color="#FFA39E" size={18} strokeWidth={1.75} />
+              <Text style={[styles.toolLabel, { color: '#FFA39E' }]}>
+                Delete
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     </SafeAreaView>
@@ -400,10 +824,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginHorizontal: spacing.md,
     marginTop: spacing.xs,
+    marginBottom: spacing.xs,
     backgroundColor: '#2A231F',
     borderRadius: radius.full,
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
+    zIndex: 30,
+    elevation: 15,
   },
   editorInput: {
     flex: 1,
@@ -425,12 +852,14 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    overflow: 'hidden',
   },
   previewCard: {
-    width: '82%',
-    aspectRatio: 9 / 14,
+    width: '94%',
+    maxHeight: '98%',
+    aspectRatio: 9 / 14.5,
     borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: '#2A231F',
@@ -445,6 +874,11 @@ const styles = StyleSheet.create({
   textBadge: {
     position: 'absolute',
     top: 18,
+    left: 14,
+    right: 14,
+    zIndex: 10,
+    elevation: 6,
+    alignSelf: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderRadius: radius.md,
     paddingHorizontal: 12,
@@ -454,12 +888,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#1F1B17',
+    textAlign: 'center',
   },
   captionBadge: {
     position: 'absolute',
     bottom: 18,
     left: 12,
     right: 12,
+    zIndex: 10,
+    elevation: 6,
     backgroundColor: 'rgba(26, 21, 18, 0.78)',
     borderRadius: radius.md,
     paddingHorizontal: 10,
@@ -546,6 +983,9 @@ const styles = StyleSheet.create({
     borderColor: '#3F3631',
   },
   audioLeft: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -554,6 +994,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#86F2E4',
+    flexShrink: 1,
   },
   audioTitleMuted: {
     color: '#9CA3AF',

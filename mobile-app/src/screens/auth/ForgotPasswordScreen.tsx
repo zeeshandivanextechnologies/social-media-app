@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,6 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Mail, Moon } from 'lucide-react-native';
 import { colors, radius, shadows, spacing, typography } from '../../theme';
+import { apiRequest } from '../../services/api';
+import AppToast from '../../components/AppToast';
 
 interface ForgotPasswordScreenProps {
   onBack?: () => void;
@@ -30,10 +33,11 @@ export default function ForgotPasswordScreen({
 }: ForgotPasswordScreenProps) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const [focused, setFocused] = useState(false);
 
-  const handleSubmit = () => {
-    const trimmed = email.trim();
+  const handleSubmit = async () => {
+    const trimmed = email.trim().toLowerCase();
     if (!trimmed) {
       setError('Please enter your account email address.');
       return;
@@ -42,16 +46,36 @@ export default function ForgotPasswordScreen({
       setError('Please enter a valid email address.');
       return;
     }
+
     setError('');
-    if (onSendCode) {
-      onSendCode(trimmed);
-    } else {
-      onUpdatePassword?.();
+    setLoading(true);
+    try {
+      await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: trimmed }),
+      });
+      if (onSendCode) {
+        onSendCode(trimmed);
+      } else {
+        onUpdatePassword?.();
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not send verification code.'
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      <AppToast
+        visible={Boolean(error)}
+        message={error}
+        type="error"
+        onDismiss={() => setError('')}
+      />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -127,11 +151,16 @@ export default function ForgotPasswordScreen({
             </View>
 
             <TouchableOpacity
-              style={styles.updateButton}
+              style={[styles.updateButton, loading && { opacity: 0.7 }]}
               onPress={handleSubmit}
+              disabled={loading}
               activeOpacity={0.85}
             >
-              <Text style={styles.updateText}>Send verification code</Text>
+              {loading ? (
+                <ActivityIndicator color={colors.buttonText} size="small" />
+              ) : (
+                <Text style={styles.updateText}>Send verification code</Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
